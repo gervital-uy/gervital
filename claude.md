@@ -319,7 +319,11 @@ Descuento suelto → `monthly_invoices.discount_reason`, por mes como
 como `p_reason` (default NULL); vacío → NULL, quitar el descuento (0%) o pisarlo
 con una promo lo borra. Se muestra en la columna Motivo del bloque Promociones y
 otros descuentos del dashboard v2, donde las corridas de descuento suelto se
-cortan también por motivo.
+cortan también por motivo. Se edita desde la ficha del cliente (lápiz en el badge del
+mes, `BenefitReasonModal`; hover muestra el motivo): `set_discount_reason` lo guarda en
+el tramo entero (admin+, `discountRunAround` en `discountRange.js`, misma regla que el
+dashboard) y `set_promo_reason` en la promo (superadmin). No mueve plata, así que
+funciona con meses cobrados o facturados; `invoices_view` expone `discountReason` (mig 096).
 
 ### Flujo de Facturación
 

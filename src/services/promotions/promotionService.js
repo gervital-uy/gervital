@@ -81,6 +81,16 @@ export async function cancelPromo(promoId) {
   return callPromoRpc('cancel_promo', { p_promo_id: promoId }, 'Error al cancelar la promoción')
 }
 
+/**
+ * Cambiar el motivo de una promo (superadmin, validado server-side). No toca montos
+ * ni cobros: se puede aunque la promo ya esté cobrada.
+ * @param {string} promoId
+ * @param {string|null} reason - vacío o null lo borra
+ */
+export async function setPromoReason(promoId, reason) {
+  return callPromoRpc('set_promo_reason', { p_promo_id: promoId, p_reason: reason }, 'Error al guardar el motivo')
+}
+
 /** Todas las promos con nombre del cliente. Admin+superadmin (RLS). */
 export async function getPromotions() {
   const [promoRes, clientsRes] = await Promise.all([

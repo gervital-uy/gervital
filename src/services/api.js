@@ -105,6 +105,7 @@ export {
   unmarkMonthPaid,
   applyPlanDiscount,
   removePlanDiscount,
+  setDiscountReason,
   applyMonthBillingCorrection,
   flagMonthCorrectionPending
 } from './invoices/invoiceService'
@@ -117,6 +118,7 @@ export {
   collectPromo,
   uncollectPromo,
   cancelPromo,
+  setPromoReason,
   getPromotions,
   getClientPromotions
 } from './promotions/promotionService'

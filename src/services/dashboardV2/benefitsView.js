@@ -1,4 +1,5 @@
 import { promoMonthIndex, promoOrdinal, promoPackageAmount } from '../promotions/promotionsView'
+import { hasLooseDiscount, continuesDiscountRun } from '../invoices/discountRange'
 import { isInactiveThroughout } from '../clients/inactivityPeriods'
 import { PLATFORM_START_ISO } from './platform'
 import { inactivityPeriodsOf, monthBounds } from './padron'
@@ -64,10 +65,12 @@ export function paidMonthDiscount({ paymentStatus, attendanceChargeableGross, di
 // Corridas de descuento suelto: meses consecutivos del mismo cliente con el mismo % y
 // el mismo motivo, sin promo. Dos descuentos pegados con el mismo % pero distinto
 // motivo son dos acuerdos. El total de una corrida suma lo descontado en sus meses
-// cobrados.
+// cobrados. Si un mes sigue la corrida lo decide continuesDiscountRun
+// (discountRange.js), la misma regla con la que la ficha del cliente edita el motivo
+// del tramo entero.
 export function discountRuns(ledger) {
   const months = (ledger || [])
-    .filter(r => !r.promoId && num(r.discountPercent) > 0)
+    .filter(hasLooseDiscount)
     .map(r => ({ ...r, ord: promoOrdinal(r.year, r.month), percent: num(r.discountPercent), reason: r.discountReason || null }))
     .filter(r => r.ord >= PLATFORM_START_ORD)
     .sort((a, b) => (a.clientId < b.clientId ? -1 : a.clientId > b.clientId ? 1 : a.ord - b.ord))
@@ -75,7 +78,7 @@ export function discountRuns(ledger) {
   const runs = []
   for (const m of months) {
     const last = runs[runs.length - 1]
-    if (last && last.clientId === m.clientId && last.endOrd === m.ord - 1 && last.percent === m.percent && last.reason === m.reason) {
+    if (last && continuesDiscountRun(last.ledger[last.ledger.length - 1], m)) {
       last.endOrd = m.ord
       last.ledger.push(m)
     } else {

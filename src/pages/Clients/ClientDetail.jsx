@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { formatCurrency } from '../../utils/format'
 import { parseDateOnly } from '../../utils/date'
 import { useParams, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Edit, Phone, MapPin, Calendar, MoreVert, Trash, Check, NavArrowDown, NavArrowRight, Percentage, Heart, Flash } from 'iconoir-react'
+import { ArrowLeft, Edit, EditPencil, Phone, MapPin, Calendar, MoreVert, Trash, Check, NavArrowDown, NavArrowRight, Percentage, Heart, Flash } from 'iconoir-react'
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, getDay, addMonths, differenceInCalendarDays } from 'date-fns'
 import { es } from 'date-fns/locale'
 import {
@@ -32,26 +32,31 @@ import {
   deleteClientAvatar,
   getClientPlanVersions,
   removePlanDiscount,
+  setDiscountReason,
   getClientTestInstances,
   getClientFollowups,
   getClientPromotions,
   collectPromo,
   uncollectPromo,
-  cancelPromo
+  cancelPromo,
+  setPromoReason
 } from '../../services/api'
 import { dayStyle, dayTooltip, outcomePreview } from '../../services/attendance/absenceModel'
 import { shouldPromptCorrection, monthsInRange } from '../../services/invoices/billingCorrection'
+import { discountRunAround } from '../../services/invoices/discountRange'
 import { useAuth, roleHasAccess } from '../../context/AuthContext'
 import { useReasonLabels } from '../../hooks/useReasonLabels'
 import AbsenceChargeableChoice from './AbsenceChargeableChoice'
 import EmitInvoiceModal from './EmitInvoiceModal'
 import ApplyDiscountModal from './ApplyDiscountModal'
 import PrepaidPromoModal from './PrepaidPromoModal'
+import BenefitReasonModal from './BenefitReasonModal'
 import MonthBillingCorrectionModal from './MonthBillingCorrectionModal'
 import Button from '../../components/ui/Button'
 import Card, { CardContent, CardHeader } from '../../components/ui/Card'
 import Tabs from '../../components/ui/Tabs'
 import Modal from '../../components/ui/Modal'
+import Tooltip from '../../components/ui/Tooltip'
 import DeactivateClientModal from './DeactivateClientModal'
 import ReactivateClientModal from './ReactivateClientModal'
 import { isInactiveOn } from '../../services/clients/inactivityPeriods'
@@ -955,6 +960,8 @@ function MonthCard({ client, year, month, invoice, allInvoices, promotions, atte
   const [paymentDropOpen, setPaymentDropOpen] = useState(false)
   const [emitModalOpen, setEmitModalOpen] = useState(false)
   const [correctionMonths, setCorrectionMonths] = useState([])
+  // Edición del motivo: null | 'discount' | 'promo'
+  const [reasonModal, setReasonModal] = useState(null)
   const paymentDropRef = useRef(null)
   const isDeactivated = !!client.deletedAt
 
@@ -1189,12 +1196,13 @@ function MonthCard({ client, year, month, invoice, allInvoices, promotions, atte
   // Cancelar una promo es destructivo: deshace el cobro del paquete COMPLETO,
   // no sólo el de este mes. Por eso la confirmación enumera lo que se pierde.
   const canManagePromo = !!promo && roleHasAccess(user?.role, 'promotions')
-  const promoMonthLabel = (y, m) => format(new Date(y, m, 1), 'MMM yyyy', { locale: es })
+  const shortMonthLabel = (y, m) => format(new Date(y, m, 1), 'MMM yyyy', { locale: es })
+  const monthRangeLabel = (sy, sm, ey, em) => (sy === ey && sm === em)
+    ? shortMonthLabel(sy, sm)
+    : `${shortMonthLabel(sy, sm)} – ${shortMonthLabel(ey, em)}`
   const promoRangeLabel = !promo
     ? ''
-    : promoLength === 1
-      ? promoMonthLabel(promo.startYear, promo.startMonth)
-      : `${promoMonthLabel(promo.startYear, promo.startMonth)} – ${promoMonthLabel(promo.endYear, promo.endMonth)}`
+    : monthRangeLabel(promo.startYear, promo.startMonth, promo.endYear, promo.endMonth)
   const handleCancelPromo = async () => {
     const monthsBack = promoLength === 1 ? 'el mes vuelve' : `los ${promoLength} meses vuelven`
     const undo = promo.paidDate
@@ -1231,6 +1239,32 @@ function MonthCard({ client, year, month, invoice, allInvoices, promotions, atte
       ? collectPromo(promo.id, paidDate, amount, method, notes)
       : markMonthPaid(client.id, year, month, amount, method, notes, paidDate))
 
+  // Motivo de un beneficio (mig 096). No mueve plata: se edita aunque el mes esté
+  // cobrado o facturado. El de un descuento suelto se guarda en su tramo entero (meses
+  // seguidos con el mismo % y el mismo motivo, como lo agrupa el dashboard); el de una
+  // promo, en la promo (sólo superadmin, como todo su ciclo).
+  const discountRun = promo ? null : discountRunAround(allInvoices, year, month)
+  const reasonEdit = reasonModal === 'promo' && promo
+    ? {
+        title: 'Motivo de la promo',
+        summary: `${promo.discountPercent}% · ${promoRangeLabel}`,
+        hint: 'Es el motivo de la promo entera. No cambia montos ni el cobro.',
+        initialReason: promo.reason,
+        onSave: async reason => { await setPromoReason(promo.id, reason); await onRefresh() }
+      }
+    : reasonModal === 'discount' && discountRun
+      ? {
+          title: 'Motivo del descuento',
+          summary: `${discountRun.percent}% · ${monthRangeLabel(discountRun.startYear, discountRun.startMonth, discountRun.endYear, discountRun.endMonth)}${discountRun.months > 1 ? ` · ${discountRun.months} meses` : ''}`,
+          hint: `Se guarda en todo el tramo (${discountRun.months === 1 ? '1 mes' : `${discountRun.months} meses`}). No cambia montos.`,
+          initialReason: discountRun.reason,
+          onSave: async reason => {
+            await setDiscountReason(client.id, discountRun.startYear, discountRun.startMonth, discountRun.endYear, discountRun.endMonth, reason)
+            await onRefresh()
+          }
+        }
+      : null
+
   return (
     <>
       <Card data-month-key={`${year}-${month}`} className="flex-shrink-0 w-80 snap-center">
@@ -1240,32 +1274,56 @@ function MonthCard({ client, year, month, invoice, allInvoices, promotions, atte
             {format(new Date(year, month, 1), 'MMMM yyyy', { locale: es })}
             {isProrated && <span className="ml-2 text-xs font-normal text-blue-600">(prorrateado)</span>}
             {canViewBilling && promo && (
-              <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 align-middle">
-                {promoIndex}/{promoLength} | {promo.discountPercent}%
-                {canManagePromo && (
-                  <button
-                    onClick={handleCancelPromo}
-                    className="ml-0.5 text-emerald-600 hover:text-emerald-900"
-                    title={`Cancelar promo ${promoRangeLabel}`}
-                  >
-                    ✕
-                  </button>
-                )}
-              </span>
+              <Tooltip title={promo.reason}>
+                <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 align-middle">
+                  {promoIndex}/{promoLength} | {promo.discountPercent}%
+                  {canManagePromo && (
+                    <button
+                      type="button"
+                      onClick={() => setReasonModal('promo')}
+                      className="ml-0.5 inline-flex text-emerald-600 hover:text-emerald-900"
+                      aria-label="Editar motivo"
+                    >
+                      <EditPencil className="w-3 h-3" />
+                    </button>
+                  )}
+                  {canManagePromo && (
+                    <button
+                      onClick={handleCancelPromo}
+                      className="ml-0.5 text-emerald-600 hover:text-emerald-900"
+                      title={`Cancelar promo ${promoRangeLabel}`}
+                    >
+                      ✕
+                    </button>
+                  )}
+                </span>
+              </Tooltip>
             )}
             {canViewBilling && !promo && invoice?.discountPercent > 0 && (
-              <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-medium bg-violet-50 text-violet-700 border border-violet-200 align-middle">
-                −{invoice.discountPercent}%
-                {canRemoveDiscount && (
-                  <button
-                    onClick={handleRemoveDiscount}
-                    className="ml-0.5 text-violet-500 hover:text-violet-800"
-                    title="Quitar descuento"
-                  >
-                    ✕
-                  </button>
-                )}
-              </span>
+              <Tooltip title={discountRun?.reason}>
+                <span className="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-medium bg-violet-50 text-violet-700 border border-violet-200 align-middle">
+                  −{invoice.discountPercent}%
+                  {discountRun && (
+                    <button
+                      type="button"
+                      onClick={() => setReasonModal('discount')}
+                      className="ml-0.5 inline-flex text-violet-500 hover:text-violet-800"
+                      aria-label="Editar motivo"
+                    >
+                      <EditPencil className="w-3 h-3" />
+                    </button>
+                  )}
+                  {canRemoveDiscount && (
+                    <button
+                      onClick={handleRemoveDiscount}
+                      className="ml-0.5 text-violet-500 hover:text-violet-800"
+                      title="Quitar descuento"
+                    >
+                      ✕
+                    </button>
+                  )}
+                </span>
+              </Tooltip>
             )}
             {canViewBilling && isPaid && invoice?.correctionPending && (
               <button
@@ -1551,6 +1609,13 @@ function MonthCard({ client, year, month, invoice, allInvoices, promotions, atte
         clientId={client.id}
         userName={user?.name}
         onDone={onRefresh}
+      />
+
+      {/* ── BenefitReasonModal (motivo de la promo o del tramo de descuento) ── */}
+      <BenefitReasonModal
+        isOpen={!!reasonEdit}
+        onClose={() => setReasonModal(null)}
+        {...reasonEdit}
       />
     </>
   )

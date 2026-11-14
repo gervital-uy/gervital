@@ -44,6 +44,8 @@ export async function getClientInvoices(clientId) {
     plannedDays: inv.plannedDays || 0,
     chargeableDays: inv.chargeableDays || 0,
     discountPercent: Number(inv.discountPercent) || 0,
+    // Motivo del descuento suelto del mes (mig 095); null sin motivo.
+    discountReason: inv.discountReason || null,
     promoId: inv.promoId || null,
     chargeableAmount: Number(inv.chargeableAmount) || 0,
     monthlyRate: Number(inv.monthlyRate) || 0,
@@ -247,6 +249,32 @@ export async function applyPlanDiscount(clientId, startYear, startMonth, endYear
  */
 export async function removePlanDiscount(clientId, startYear, startMonth, endYear, endMonth) {
   return applyPlanDiscount(clientId, startYear, startMonth, endYear, endMonth, 0)
+}
+
+/**
+ * Change the motivo of an existing loose discount (no promo) over a range. Every month
+ * in the range must carry a loose discount; paid/invoiced months are fine, since the
+ * reason does not move money. Admin+superadmin (validated server-side).
+ * @param {string} clientId
+ * @param {number} startYear
+ * @param {number} startMonth - 0-indexed
+ * @param {number} endYear
+ * @param {number} endMonth - 0-indexed
+ * @param {string|null} reason - vacío o null lo borra
+ * @returns {Promise<{success: boolean, monthsUpdated: number}>}
+ */
+export async function setDiscountReason(clientId, startYear, startMonth, endYear, endMonth, reason) {
+  const { data, error } = await supabase.rpc('set_discount_reason', {
+    p_client_id: clientId,
+    p_start_year: startYear,
+    p_start_month: startMonth,
+    p_end_year: endYear,
+    p_end_month: endMonth,
+    p_reason: reason
+  })
+  if (error) throw new Error(error.message)
+  if (!data.success) throw new Error(data.error || 'Error al guardar el motivo')
+  return data
 }
 
 /**
