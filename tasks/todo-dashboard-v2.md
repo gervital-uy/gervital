@@ -82,6 +82,10 @@ e independientes de la v2.
 - [x] Fase 0 — ruta, topbar, shell con pestañas y placeholders
       (`/dashboard-v2`, feature `dashboard_v2` = superadmin, entrada "v2" con ícono DashboardSpeed
       al lado de Dashboard — label corto porque la topbar del superadmin ya está al límite de ancho)
+      2026-11-23: el legacy queda escondido para quien ve la v2. Sale la entrada "v2"; el botón
+      Dashboard lleva a la v2 y, sólo estando en la v2, al legacy (`dashboardNav.js`). El index,
+      las rutas desconocidas y `RequireRole` mandan al dashboard de cada uno (`DashboardRedirect`).
+      Admin y operador siguen con el legacy: es el único que ven
 - [x] Fase 1 — infraestructura compartida (explicaciones "i", Sheet, primitivas, useMonthData)
       Revisión adversarial (4 lentes): 14 confirmados y corregidos. Contrato de explicaciones en
       `explain/docs/validate.js` (valor con signo, `info`, subtotales `=`, `check: false`); cada

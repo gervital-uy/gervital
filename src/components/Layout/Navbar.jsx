@@ -1,11 +1,13 @@
 import { useState, useRef, useEffect } from 'react'
-import { NavLink } from 'react-router-dom'
-import { Group, LogOut, Settings, Shop, Calendar, StatsReport, Lock, Bus, UserXmark, DashboardSpeed } from 'iconoir-react'
+import { NavLink, useLocation } from 'react-router-dom'
+import { Group, LogOut, Settings, Shop, Calendar, StatsReport, Lock, Bus, UserXmark } from 'iconoir-react'
 import { useAuth } from '../../context/AuthContext'
 import ChangePasswordModal from './ChangePasswordModal'
+import { dashboardNavLink } from './dashboardNav'
 
 export default function Navbar() {
   const { user, logout, hasAccess } = useAuth()
+  const { pathname } = useLocation()
   const [showUserMenu, setShowUserMenu] = useState(false)
   const [showPasswordModal, setShowPasswordModal] = useState(false)
   const menuRef = useRef(null)
@@ -20,9 +22,11 @@ export default function Navbar() {
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
+  // Un solo botón para los dos dashboards: lleva al v2 y, estando en el v2, al legacy.
+  const dashboard = dashboardNavLink(pathname, hasAccess('dashboard_v2'))
+
   const navItems = [
-    { to: '/dashboard', label: 'Dashboard', icon: StatsReport, access: 'clients' },
-    { to: '/dashboard-v2', label: 'v2', title: 'Dashboard v2', icon: DashboardSpeed, access: 'dashboard_v2' },
+    { to: dashboard.to, label: 'Dashboard', title: dashboard.title, active: dashboard.active, icon: StatsReport, access: 'clients' },
     { to: '/clientes', label: 'Clientes', icon: Group, access: 'clients' },
     { to: '/grupos', label: 'Grupos', icon: Calendar, access: 'clients' },
     { to: '/transporte', label: 'Transporte', icon: Bus, access: 'clients' },
@@ -48,13 +52,13 @@ export default function Navbar() {
 
                   return (
                     <NavLink
-                      key={item.to}
+                      key={item.label}
                       to={item.to}
                       title={item.title}
                       aria-label={item.title}
                       className={({ isActive }) =>
                         `flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-                          isActive
+                          (item.active ?? isActive)
                             ? 'bg-indigo-50 text-indigo-700'
                             : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
                         }`

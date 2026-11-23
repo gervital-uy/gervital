@@ -13,6 +13,7 @@ import DailyGroups from './pages/Groups/DailyGroups'
 import TransportScheduler from './pages/Transport/TransportScheduler'
 import ChurnBoard from './pages/Churn/ChurnBoard'
 import RequireRole from './components/Layout/RequireRole'
+import DashboardRedirect from './components/Layout/DashboardRedirect'
 import './App.css'
 
 // Dashboard v2 (rediseño): se carga aparte para no sumar peso al bundle de quien no lo ve.
@@ -28,7 +29,7 @@ function App() {
 
           {/* Protected routes */}
           <Route path="/" element={<Layout />}>
-            <Route index element={<Navigate to="/dashboard" replace />} />
+            <Route index element={<DashboardRedirect />} />
             <Route path="dashboard" element={<Dashboard />} />
             <Route path="clientes" element={<ClientList />} />
             <Route path="clientes/nuevo" element={<AddClient />} />
@@ -51,8 +52,8 @@ function App() {
             </Route>
           </Route>
 
-          {/* Catch all */}
-          <Route path="*" element={<Navigate to="/dashboard" replace />} />
+          {/* Catch all: pasa por el index, que espera el perfil y elige el dashboard */}
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>
