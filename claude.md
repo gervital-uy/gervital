@@ -307,6 +307,15 @@ Contabilidad: el "cobrado" de `get_dashboard_finance_series` es **caja** — cad
 mes aporta al mes en que entró la plata (para un `prepaid`, el `paid_date` del
 ancla de su promo). El "previsto" no cambia: cada mes vale su propio devengado.
 
+**IVA a pagar = IVA de lo facturado, nunca de lo cobrado.** La boleta de IVA se
+paga por los CFE emitidos en el mes, así que el ingreso sin IVA del dashboard v2 es
+lo que entra al banco menos el IVA de las facturas con `invoice_date` en el mes,
+por las líneas que guarda `mark_invoice_emitted` (`attendance/transport_chargeable_gross`,
+22% / 10%). En el mes en curso y el anterior, lo que falta emitir se estima con
+`prorateInvoiceLines`. Con una promo, el ancla entra con el paquete menos su IVA y
+cada mes cubierto paga el suyo sin entrada de plata (puede dar negativo). Lógica en
+`invoicedVat` (`src/services/dashboardV2/financeSeriesV2.js`).
+
 Lógica pura + tests en `src/services/promotions/promotionsView.js`:
 `promoState` (un solo estado por promo), `promoMonthIndex`,
 `promoMonthCollection` (monto a cobrar + nominal tachado), `promoKpis`.

@@ -116,3 +116,15 @@ como lista.
 - Al cerrar cada fase, comparar las etiquetas de la UI contra la maqueta (script de
   extracción de títulos, subtítulos y props `label`/`hint`/`title`) y mostrar las
   diferencias.
+
+## El IVA sale de lo facturado, nunca de lo cobrado
+Propuse descontar el IVA del servicio del mes (lo devengado) como si fuera lo que se
+factura, y antes el v2 lo descontaba de lo cobrado (bruto / 1,22 fila por fila). Las dos
+están mal: la boleta de IVA se paga según los CFE emitidos en el mes. Lo facturado puede
+diferir del servicio (sub-facturación, override del modal de Biller) y del cobro (una promo
+cobra el paquete en el ancla pero factura mes a mes).
+- Regla: el IVA del mes = Σ (gross − net) por línea de los CFE con `invoice_date` en el mes,
+  tomado del snapshot que guarda `mark_invoice_emitted` en `monthly_invoices`.
+- Lo único que se estima es el mes en curso y el anterior (que a veces se factura con días de
+  atraso), para las filas todavía sin emitir, con la misma regla de default que la edge
+  function `biller`. Se marca como estimado. En un mes más viejo, lo no facturado no paga IVA.

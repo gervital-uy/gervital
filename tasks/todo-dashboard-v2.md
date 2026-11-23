@@ -121,6 +121,13 @@ e independientes de la v2.
 - [x] Fase 7 — Comercial (688fe3a; sin el punto accionable B9)
 - [x] Fase 8 — Finanzas: serie v2 + gráfico principal (753a33e)
 - [x] Fase 9 — Finanzas: tarjetas (d0f6682; transporte con el costo plano de choferes por tramo, B12 omitido)
+- [x] Finanzas: el IVA sale de lo facturado, no de lo cobrado (rama `feat/dashboard-v2-iva-facturado`, 2026-11-22).
+  "A ingresar al banco" sin IVA = lo que entra con IVA − el IVA de los CFE con `invoice_date` en el mes
+  (`invoicedVat`); el mes en curso y el anterior estiman lo que falta emitir con `prorateInvoiceLines`. Una lectura
+  más por mes de `monthly_invoices`, sin cambios en la base. El ancla de una promo entra con el paquete menos su IVA y
+  cada mes cubierto paga el suyo; los efectos de paquete del KPI pasan a ir con IVA. "IVA de ventas" (Caja e impuestos)
+  es el IVA facturado. Verificado contra producción: jun 1.355.928 · jul 1.363.681 · ago 1.580.325 · sep 1.448.506 ·
+  oct 1.472.254 · nov 1.691.527 (todo estimado), badge de nov "paquetes +$141k"; igual al control en SQL
 - [ ] ~~Fase 10 — Opcionales (B3–B15)~~ descartada: la v2 no cambia la base (decisión 2026-10-30)
 
 ---
