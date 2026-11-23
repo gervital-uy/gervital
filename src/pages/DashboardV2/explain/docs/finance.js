@@ -11,7 +11,7 @@ import { deltaView } from '../../ui/DeltaTag'
 const neg = v => (typeof v === 'number' ? -v : undefined)
 const pp = v => (typeof v === 'number' && Number.isFinite(v) ? `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(1).replace('.', ',')} pp` : DASH)
 
-const BASE_RULE = 'Cada línea va sin su IVA: asistencia ÷ 1,22 y transporte ÷ 1,10. El IVA se cobra para la DGI: no es ingreso del centro.'
+const BASE_RULE = 'Sin IVA: a lo que entra al banco se le resta el IVA de las facturas emitidas en el mes (asistencia 22%, transporte 10%), que es el que se declara a la DGI, y no el IVA de lo cobrado. En el mes en curso y en el anterior, lo que falta facturar va con su IVA estimado por lo que se le va a facturar. El IVA se cobra para la DGI: no es ingreso del centro.'
 const EXPENSES_IVA = 'Los gastos van con el IVA adentro, porque la plataforma no separa el IVA de las compras; el ingreso va sin IVA. El resultado real es algo mejor que el que se ve.'
 const PROVIDERS_RULE = 'La tabla de prestadores no guarda desde y hasta cuándo trabajó cada uno: cuenta desde el mes en que se cargó, con su monto de hoy, así que en meses pasados es una aproximación. Antes de septiembre de 2026 sus pagos se cargaban como extraordinarios sueltos de Sueldos: los que hay cuentan como prestadores, una sola vez, y un mes sin ninguno cargado queda sin ese costo.'
 const TAXES_RULE = 'Ya descuenta los impuestos cargados como gasto en Costos (Impuestos y cargas fiscales, con el adelanto mensual de IRAE): no hay que volver a restarlos.'
@@ -48,19 +48,26 @@ const financeDocs = {
     return {
       title: 'A ingresar al banco',
       unit: ['sin IVA', 'a ingresar al banco', 'mes seleccionado'],
-      what: 'Lo que el mes tiene que cobrar, sin IVA: lo que ya entró más lo que falta. Es el Previsto de Cobranza de Gestión CFP, fila por fila, sin el IVA de cada línea: una cuota ya cobrada cuenta por lo que se cobró y una pendiente, por lo que debe. El paquete de una promo prepaga entra entero en su primer mes y los meses que cubre aportan $ 0, porque así se cobra.',
+      what: 'Lo que el mes tiene que cobrar, sin IVA. Es el Previsto de Cobranza de Gestión CFP, fila por fila: una cuota ya cobrada cuenta por lo que se cobró y una pendiente, por lo que debe. El paquete de una promo prepaga entra entero en su primer mes y los meses que cubre aportan $ 0, porque así se cobra. El IVA que se resta es el de lo que se factura en el mes, no el de lo cobrado: un mes cubierto por un paquete paga su IVA sin que entre plata.',
       rows: [
-        { label: 'Ya entró (cuotas y paquetes del mes cobrados)', value: q.collected },
-        { label: 'Falta cobrar', value: q.pending, op: '+' },
-        { label: `Del total, adelanto de ${plural(q.packages ?? 0, 'paquete', 'paquetes')} de promo`, value: q.packageAdvance, info: true },
-        { label: `Servicio de ${plural(q.coveredMonths ?? 0, 'mes cubierto', 'meses cubiertos')} por un paquete ya cobrado (aporta $ 0)`, value: q.covered, info: true },
-        ...(q.awaitingMonths ? [{ label: `Servicio de ${plural(q.awaitingMonths, 'mes que espera', 'meses que esperan')} el cobro de su paquete (aporta $ 0: va en el primer mes de la promo)`, value: q.awaiting, info: true }] : []),
+        { label: 'Ya entró, sin el IVA de lo cobrado (cuotas y paquetes del mes)', value: q.collected },
+        { label: 'Falta cobrar, sin el IVA de lo que se debe', value: q.pending, op: '+' },
+        ...(Math.round(q.vatAdjustment || 0) ? [{
+          label: 'Ajuste: el IVA que se paga es el de lo facturado en el mes, no el de lo cobrado',
+          value: q.vatAdjustment,
+          op: q.vatAdjustment < 0 ? '−' : '+'
+        }] : []),
+        { label: `IVA de ${plural(q.invoiceCount ?? 0, 'factura emitida', 'facturas emitidas')} con fecha en el mes`, value: q.vatIssued, info: true },
+        ...(q.estimatedRows ? [{ label: `IVA estimado de ${plural(q.estimatedRows, 'cuota que falta facturar', 'cuotas que faltan facturar')}`, value: q.vatEstimated, info: true }] : []),
+        { label: `Del total, adelanto de ${plural(q.packages ?? 0, 'paquete', 'paquetes')} de promo (con IVA: su IVA se paga en cada mes que cubre)`, value: q.packageAdvance, info: true },
+        { label: `Servicio con IVA de ${plural(q.coveredMonths ?? 0, 'mes cubierto', 'meses cubiertos')} por un paquete ya cobrado (aporta $ 0)`, value: q.covered, info: true },
+        ...(q.awaitingMonths ? [{ label: `Servicio con IVA de ${plural(q.awaitingMonths, 'mes que espera', 'meses que esperan')} el cobro de su paquete (aporta $ 0: va en el primer mes de la promo)`, value: q.awaiting, info: true }] : []),
         ...(q.paidOff ? [{ label: `${plural(q.paidOff, 'cuota cobrada', 'cuotas cobradas')} por otro monto: lo que entró menos lo que hoy se le calcula`, value: q.paidDiff, info: true }] : []),
         ...deltaRows(q, 'income')
       ],
       total: { label: 'A ingresar al banco (sin IVA)', value: q.income },
-      source: `Una fila por cliente del padrón de ${monthLabel}: el mismo de Gestión CFP, que incluye a quien se dio de baja en el mes mientras tenga algo que pagar. Cada fila cobrada aporta lo que entró; una sin cobrar, lo que hay que cobrarle: la cuota del mes (las altas, los reingresos y las bajas del mes, proporcional a sus días cobrables), el paquete entero si es el primer mes de una promo, o $ 0 si es un mes que cubre un paquete. ${BASE_RULE} "Ya entró" es lo cobrado de las filas de este mes, con la fecha de pago que tenga: un pago adelantado a fin del mes anterior cuenta acá. ${DELTA_RULE}`,
-      caveat: `No es caja: es lo que tiene que entrar. Un mes con paquetes de promo se ve mejor de lo que fue y los meses que esos paquetes cubren se ven peor, sin que el negocio cambie: por eso la marca al lado del número.${finance?.open ? ' Es el mes en curso: lo que falta cobrar todavía es una expectativa.' : ''}`
+      source: `Una fila por cliente del padrón de ${monthLabel}: el mismo de Gestión CFP, que incluye a quien se dio de baja en el mes mientras tenga algo que pagar. Cada fila cobrada aporta lo que entró; una sin cobrar, lo que hay que cobrarle: la cuota del mes (las altas, los reingresos y las bajas del mes, proporcional a sus días cobrables), el paquete entero si es el primer mes de una promo, o $ 0 si es un mes que cubre un paquete. ${BASE_RULE} Cada factura cuenta por lo que se facturó, aunque haya sido otro monto que el servicio o lo cobrado; un mes de promo se factura por su propio servicio. "Ya entró" es lo cobrado de las filas de este mes, con la fecha de pago que tenga: un pago adelantado a fin del mes anterior cuenta acá. ${DELTA_RULE}`,
+      caveat: `No es caja: es lo que tiene que entrar. Un mes con paquetes de promo se ve mejor de lo que fue y los meses que esos paquetes cubren se ven peor (hasta en negativo: pagan su IVA sin que entre plata), sin que el negocio cambie: por eso la marca al lado del número.${finance?.open ? ' Es el mes en curso: lo que falta cobrar todavía es una expectativa.' : ''}`
     }
   },
 

@@ -92,14 +92,16 @@ const financeCardsDocs = {
     const c = finance?.cards?.cash
     return {
       title: 'IVA de ventas',
-      unit: ['IVA', 'servicio del mes'],
-      what: 'El IVA contenido en el servicio del mes, que es lo que se factura.',
+      unit: ['IVA', 'facturado en el mes'],
+      what: 'El IVA de las facturas emitidas en el mes: el IVA de las ventas que se declara a la DGI. Sale de lo facturado, no de lo cobrado.',
       rows: [
         { label: 'Asistencia (22%)', value: num(c?.vatAttendance) },
-        { label: 'Transporte (10%)', value: num(c?.vatTransport), op: '+' }
+        { label: 'Transporte (10%)', value: num(c?.vatTransport), op: '+' },
+        { label: `De ${plural(c?.invoiceCount ?? 0, 'factura emitida', 'facturas emitidas')} con fecha en el mes`, value: num(c?.vatIssued), info: true },
+        ...(c?.estimatedRows ? [{ label: `Estimado de ${plural(c.estimatedRows, 'cuota que falta facturar', 'cuotas que faltan facturar')}`, value: num(c.vatEstimated), info: true }] : [])
       ],
       total: { label: 'IVA de ventas', value: num(c?.vat) },
-      source: 'Cada línea del servicio del mes con su tasa: la asistencia lleva 22% y el transporte 10%. Un paquete de promo no cambia el IVA del mes: cada mes se factura por su propio servicio.',
+      source: 'Cada factura emitida con fecha en el mes, por las líneas que se facturaron: la asistencia lleva 22% y el transporte 10%. Si se facturó otro monto que el servicio o lo cobrado, cuenta lo facturado. Un mes de promo se factura por su propio servicio, aunque lo haya pagado un paquete cobrado antes: paga su IVA sin que entre plata. En el mes en curso y en el anterior, lo que falta facturar se estima por lo que se le va a facturar: lo cobrado si ya se cobró, si no el servicio, y siempre el servicio en un mes de promo. Una factura anulada vuelve a quedar sin facturar.',
       caveat: 'Es el IVA de las ventas, no lo que se le paga a la DGI: falta descontar el IVA de las compras, que la plataforma no registra. La obligación real la determina el contador.'
     }
   },

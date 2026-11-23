@@ -4,9 +4,10 @@ import {
 import { fixedCashForMonth, fixedMonthlyForMonth, hitsMonth, isActive, monthlyAmount } from '../expenses/fixedExpenseCalc'
 import { DIRECTOR_SYSTEM_KEY, monthKey, pendingContributions } from '../salaries/directorContribution'
 import { promoMonthCollection } from '../promotions/promotionsView'
+import { prorateInvoiceLines } from '../invoices/invoiceAmounts'
 import { parseDateOnly } from '../../utils/date'
 import { PLATFORM_START_ISO } from './platform'
-import { VAT, monthBounds, netOfGross } from './padron'
+import { VAT, ivaLinesOf, monthBounds, netOfGross } from './padron'
 
 // Serie financiera de la pestaña Finanzas: una fila por mes, desde que arrancó la
 // plataforma hasta el mes en curso. Lógica pura; las lecturas están en
@@ -19,7 +20,9 @@ import { VAT, monthBounds, netOfGross } from './padron'
 //   · bank     A ingresar al banco, la cifra principal: el Previsto de Cobranza de
 //              Gestión CFP. Una fila cobrada aporta lo que entró (paid_amount); una
 //              sin cobrar, lo que debe, con el paquete de una promo entero en su mes
-//              ancla y $0 en los meses que cubre (promoMonthCollection).
+//              ancla y $0 en los meses que cubre (promoMonthCollection). Sin IVA, le
+//              descuenta el IVA de lo FACTURADO en el mes (invoicedVat), no el de lo
+//              cobrado: la boleta de IVA se paga por los CFE emitidos.
 //   · accrued  Previsto devengado: el servicio del mes, cobrado o no.
 //   · cash     Caja real: lo cobrado por fecha de pago, sea del mes que sea.
 //
@@ -191,6 +194,63 @@ export function cashIncome(payments, year, month) {
   return { cash, otherMonths, counts }
 }
 
+// ── IVA ───────────────────────────────────────────────────────────────────────
+
+const emptyVat = () => ({ att: 0, trans: 0 })
+
+function addVat(acc, lines) {
+  const v = ivaLinesOf(lines)
+  acc.att += v.att
+  acc.trans += v.trans
+  return acc
+}
+
+// Lo que biller propone facturar para una fila del panel (prorateInvoiceLines): lo
+// cobrado si se cobró, el servicio si no o si es de una promo.
+export const panelInvoiceLines = p => prorateInvoiceLines({
+  paymentStatus: p.payment_status || 'pending',
+  paidAmount: p.paid_amount,
+  liveAttGross: p.attendance_gross,
+  liveTransGross: p.transport_gross,
+  hasTransport: num(p.transport_gross) > 0,
+  promoId: p.promo_id || null
+})
+
+// IVA del mes: el de lo FACTURADO, que es lo que se le paga a la DGI, nunca el de lo
+// cobrado. issued: los CFE con fecha de emisión en el mes, con las líneas que guardó
+// mark_invoice_emitted (lo realmente facturado, aunque se haya facturado de menos).
+// estimated: solo en un mes que todavía se factura (el en curso y el anterior), las
+// filas del panel sin emitir con lo que biller propone facturar (prorateInvoiceLines:
+// lo cobrado si se cobró, el servicio si no o si es de una promo). Cada factura que
+// se emite sale del estimado y entra en issued.
+export function invoicedVat(invoices, panel, { estimate = false } = {}) {
+  const issued = emptyVat()
+  const estimated = emptyVat()
+  let invoiceCount = 0
+  let estimatedRows = 0
+
+  for (const inv of invoices || []) {
+    addVat(issued, { attGross: inv.attendance_chargeable_gross, transGross: inv.transport_chargeable_gross })
+    invoiceCount++
+  }
+  if (estimate) {
+    for (const p of panel || []) {
+      if (p.invoice_status === 'invoiced') continue
+      const lines = panelInvoiceLines(p)
+      if (lines.attGross + lines.transGross <= 0) continue
+      addVat(estimated, lines)
+      estimatedRows++
+    }
+  }
+  return {
+    issued,
+    estimated,
+    total: { att: issued.att + estimated.att, trans: issued.trans + estimated.trans },
+    invoiceCount,
+    estimatedRows
+  }
+}
+
 // ── Gastos ────────────────────────────────────────────────────────────────────
 
 // Desde cuándo existe la tabla de prestadores (migración 078, septiembre de 2026).
@@ -332,16 +392,24 @@ export function monthCosts(costs, { year, month, variableRows, extraordinaryRows
 
 // ── Serie ─────────────────────────────────────────────────────────────────────
 
-// sources: { year, month, panel, payments, variableRows, extraordinaryRows }
-export function buildFinanceMonth(sources, costs) {
+// sources: { year, month, panel, payments, invoices, variableRows, extraordinaryRows }
+// estimateVat: el mes todavía se factura y lo que falta va con IVA estimado.
+export function buildFinanceMonth(sources, costs, { estimateVat = false } = {}) {
   const { year, month } = sources
   const income = panelIncome(sources.panel)
   const cash = cashIncome(sources.payments, year, month)
+  const vat = invoicedVat(sources.invoices, sources.panel, { estimate: estimateVat })
   return {
     year,
     month,
     income: {
-      bank: income.bank,
+      // El banco sin IVA: lo que entra menos el IVA de lo facturado. Un mes cubierto
+      // por un paquete puede quedar en negativo: paga su IVA sin que entre plata.
+      bank: {
+        ...income.bank,
+        attNet: income.bank.attGross - vat.total.att,
+        transNet: income.bank.transGross - vat.total.trans
+      },
       accrued: income.accrued,
       cash: cash.cash,
       collected: income.collected,
@@ -352,15 +420,21 @@ export function buildFinanceMonth(sources, costs) {
       awaiting: income.awaiting,
       cashOtherMonths: cash.otherMonths
     },
+    vat,
     counts: { ...income.counts, ...cash.counts },
     costs: monthCosts(costs, sources)
   }
 }
 
-export function buildFinanceSeries(monthSources, costs) {
-  return [...(monthSources || [])]
-    .sort((a, b) => ord(a.year, a.month) - ord(b.year, b.month))
-    .map(s => buildFinanceMonth(s, costs))
+// current: el mes en curso ({ year, month }); por defecto, el último de la serie (la
+// serie llega hasta hoy). El IVA de lo que falta facturar se estima en el mes en
+// curso y en el anterior, que a veces se factura con días de atraso; en un mes más
+// viejo, lo que quedó sin facturar no paga IVA.
+export function buildFinanceSeries(monthSources, costs, { current = null } = {}) {
+  const sorted = [...(monthSources || [])].sort((a, b) => ord(a.year, a.month) - ord(b.year, b.month))
+  const last = current || sorted[sorted.length - 1]
+  const estimateFrom = last ? ord(last.year, last.month) - 1 : Infinity
+  return sorted.map(s => buildFinanceMonth(s, costs, { estimateVat: ord(s.year, s.month) >= estimateFrom }))
 }
 
 export const findMonthIndex = (series, year, month) => (series || []).findIndex(r => r.year === year && r.month === month)
@@ -501,6 +575,13 @@ export function financeQuadrantsV2(series, year, month, opts = {}) {
   const resultPct = share(res, inc)
 
   const lines = key => linesTotal(row.income[key], withIva)
+  // Lo que mueven las promos va con IVA: el IVA de cada mes del paquete se paga en el
+  // mes en que se factura, así que en el ancla entra el adelanto entero y un mes
+  // cubierto deja de aportar su servicio entero.
+  const grossLines = key => linesTotal(row.income[key], true)
+  const collected = lines('collected')
+  const pending = lines('pending')
+  const vat = row.vat || { issued: emptyVat(), estimated: emptyVat(), invoiceCount: 0, estimatedRows: 0 }
 
   return {
     row,
@@ -518,14 +599,21 @@ export function financeQuadrantsV2(series, year, month, opts = {}) {
     operatingOfIncomePct: share(operating.total, inc),
     operatingOfExpensesPct: share(operating.total, exp),
     // Lo que ya entró y lo que falta del banco del mes, por el estado de cada fila
-    // (no por la caja del mes: en junio entró plata de junio con fecha de mayo).
-    collected: lines('collected'),
-    pending: lines('pending'),
+    // (no por la caja del mes: en junio entró plata de junio con fecha de mayo). Sin
+    // IVA, cada fila sin el IVA de lo cobrado; vatAdjustment lleva de ahí al IVA de lo
+    // facturado, que es el que descuenta el ingreso: collected + pending + ajuste = income.
+    collected,
+    pending,
+    vatAdjustment: inc - collected - pending,
+    vatIssued: vat.issued.att + vat.issued.trans,
+    vatEstimated: vat.estimated.att + vat.estimated.trans,
+    invoiceCount: vat.invoiceCount,
+    estimatedRows: vat.estimatedRows,
     paidDiff: lines('paidDiff'),
     paidOff: row.counts.paidOff,
-    packageAdvance: lines('packageAdvance'),
-    covered: lines('covered'),
-    awaiting: lines('awaiting'),
+    packageAdvance: grossLines('packageAdvance'),
+    covered: grossLines('covered'),
+    awaiting: grossLines('awaiting'),
     packages: row.counts.packages,
     coveredMonths: row.counts.covered,
     awaitingMonths: row.counts.awaiting,
@@ -647,18 +735,18 @@ function withChange(value, prev) {
 // ── Caja e impuestos ──────────────────────────────────────────────────────────
 // Con IVA: lo que el mes tiene que ingresar al banco, cuánto ya entró y cuánto
 // falta (por el estado de cada fila: bank = collected + pending), la caja real del
-// mes por fecha de pago y el IVA de ventas del mes (el del servicio del mes, que es
-// lo que se factura).
+// mes por fecha de pago y el IVA de ventas del mes: el de lo facturado (invoicedVat),
+// con lo que falta facturar estimado si el mes todavía se factura.
 export function cashAndTaxesV2(row) {
   if (!row) return null
   const g = key => linesTotal(row.income[key], true)
-  const accrued = row.income.accrued
+  const vat = row.vat || { total: emptyVat(), issued: emptyVat(), estimated: emptyVat(), invoiceCount: 0, estimatedRows: 0 }
   const bank = g('bank')
   const collected = g('collected')
   const cash = g('cash')
   const cashOtherMonths = g('cashOtherMonths')
-  const vatAttendance = accrued.attGross - accrued.attNet
-  const vatTransport = accrued.transGross - accrued.transNet
+  const vatAttendance = vat.total.att
+  const vatTransport = vat.total.trans
   return {
     bank,
     collected,
@@ -674,7 +762,11 @@ export function cashAndTaxesV2(row) {
     cashOwnMonth: cash - cashOtherMonths,
     vat: vatAttendance + vatTransport,
     vatAttendance,
-    vatTransport
+    vatTransport,
+    vatIssued: vat.issued.att + vat.issued.trans,
+    vatEstimated: vat.estimated.att + vat.estimated.trans,
+    invoiceCount: vat.invoiceCount,
+    estimatedRows: vat.estimatedRows
   }
 }
 

@@ -12,14 +12,17 @@ import { financeMonths } from './financeSeriesV2'
 // funciones, vistas ni tablas nuevas. Se calcula en el navegador. month es 0-indexed.
 
 const PAYMENT_FIELDS = 'client_id, year, month, payment_status, paid_amount, paid_date, promo_id, attendance_chargeable_gross, transport_chargeable_gross'
+// Las líneas guardadas al emitir (mark_invoice_emitted): lo realmente facturado.
+const INVOICE_FIELDS = 'client_id, year, month, invoice_date, attendance_chargeable_gross, transport_chargeable_gross'
 
 // Lo de un mes: el panel (una llamada por mes, la misma población que el padrón de
-// Gestión CFP), los cobros con fecha de pago en el mes y los gastos variables y
-// extraordinarios del mes. Por mes y no de una vez: cada lectura queda en pocas
-// filas, lejos del tope de filas de la API.
+// Gestión CFP), los cobros con fecha de pago en el mes, las facturas con fecha de
+// emisión en el mes (el IVA del mes) y los gastos variables y extraordinarios del
+// mes. Por mes y no de una vez: cada lectura queda en pocas filas, lejos del tope de
+// filas de la API.
 export async function getFinanceMonthSources(year, month) {
   const { first, last } = monthBounds(year, month)
-  const [panel, payments, variableRows, extraordinaryRows] = await Promise.all([
+  const [panel, payments, invoices, variableRows, extraordinaryRows] = await Promise.all([
     supabase.rpc('get_month_collection_panel', { p_year: year, p_month: month }).then(unwrap),
     supabase
       .from('monthly_invoices')
@@ -28,10 +31,17 @@ export async function getFinanceMonthSources(year, month) {
       .gte('paid_date', first)
       .lte('paid_date', last)
       .then(unwrap),
+    supabase
+      .from('monthly_invoices')
+      .select(INVOICE_FIELDS)
+      .eq('invoice_status', 'invoiced')
+      .gte('invoice_date', first)
+      .lte('invoice_date', last)
+      .then(unwrap),
     getExpensesByMonth(year, month),
     getExtraordinaryByMonth(year, month)
   ])
-  return { year, month, panel, payments, variableRows: variableRows || [], extraordinaryRows: extraordinaryRows || [] }
+  return { year, month, panel, payments, invoices, variableRows: variableRows || [], extraordinaryRows: extraordinaryRows || [] }
 }
 
 // Prestadores con sus fechas: la vigencia sale de created_at y, si está dado de

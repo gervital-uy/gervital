@@ -1,4 +1,4 @@
-import { buildFinanceSeries, financeQuadrantsV2 } from './financeSeriesV2'
+import { buildFinanceSeries, financeQuadrantsV2, panelInvoiceLines } from './financeSeriesV2'
 import {
   KPI_OPTIONS, periodRows, availableYears, hasSameMonthBefore, sameMonthBefore, axisMode, moneyPoint, trendPoint,
   marginPoints, periodTable, moneyHeadline, niceScale, moneyScale, clampTarget, parseTarget, serializeTarget,
@@ -15,11 +15,18 @@ const row = (id, over = {}) => ({
   client_id: id, attendance_gross: 30500, transport_gross: 0, payment_status: 'pending',
   paid_amount: null, promo_index: null, promo_total_amount: null, promo_id: null, ...over
 })
-const source = (month, panel, variable = 0) => ({
+// Un mes ya facturado: cada fila con su CFE por lo que propone biller. Los dos
+// últimos meses de la serie (ago y sep) todavía se facturan: su IVA va estimado.
+const invoicesOf = (month, panel) => panel.map(p => {
+  const { attGross, transGross } = panelInvoiceLines(p)
+  return { client_id: p.client_id, year: 2026, month, attendance_chargeable_gross: attGross, transport_chargeable_gross: transGross }
+})
+const source = (month, panel, variable = 0, { invoiced = false } = {}) => ({
   year: 2026,
   month,
   panel,
   payments: [],
+  invoices: invoiced ? invoicesOf(month, panel) : [],
   variableRows: variable ? [{ year: 2026, month, amount: variable, categoryName: 'Alimentación' }] : [],
   extraordinaryRows: []
 })
@@ -32,8 +39,8 @@ const COSTS = {
   directorStart: null
 }
 const SERIES = buildFinanceSeries([
-  source(5, [row('a'), row('b')]),
-  source(6, [row('a'), row('b', { transport_gross: 11000 })]),
+  source(5, [row('a'), row('b')], 0, { invoiced: true }),
+  source(6, [row('a'), row('b', { transport_gross: 11000 })], 0, { invoiced: true }),
   source(7, [row('a'), row('b'), row('c', { ...PROMO, promo_index: 1 })]),
   source(8, [row('a'), row('b'), row('c', { ...PROMO, promo_index: 2 })], 80000)
 ], COSTS)
@@ -96,9 +103,13 @@ describe('puntos de cada vista', () => {
   })
 
   test('Pesos: el ancla trae el paquete entero y el mes cubierto no aporta', () => {
-    expect(moneyPoint(SERIES[2]).income).toBe(125000)
-    expect(moneyPoint(SERIES[3]).income).toBe(50000)
-    expect(moneyPoint(SERIES[3]).result).toBe(50000 - 10000 - 80000)
+    // Sin IVA es lo que entra menos el IVA de lo facturado, y cada fila factura su
+    // servicio (30.500, IVA 5.500). Ago: 152.500 − 3 × 5.500; el adelanto del
+    // paquete (61.000) entra entero: su IVA se paga en los meses que cubre.
+    expect(moneyPoint(SERIES[2]).income).toBe(152500 - 16500)
+    // Sep: el mes 2 de la promo no trae plata pero se factura y paga su IVA.
+    expect(moneyPoint(SERIES[3]).income).toBe(61000 - 16500)
+    expect(moneyPoint(SERIES[3]).result).toBe(44500 - 10000 - 80000)
   })
 
   test('Tendencia: el costo es el Total gastos, con los fijos mensualizados', () => {
@@ -189,21 +200,22 @@ describe('meta de margen neto', () => {
 
   test('la meta sugerida acumula hasta 12 meses cerrados y recién ahí divide', () => {
     const s = suggestedTarget(SERIES, 2026, 7)
-    expect(s).toMatchObject({ months: 3, income: 235000, result: 203000, pct: 86, from: ym(2026, 5), to: ym(2026, 7), skipped: [] })
+    // ago suma el adelanto del paquete sin su IVA (136.000, ver Pesos)
+    expect(s).toMatchObject({ months: 3, income: 246000, result: 214000, pct: 87, from: ym(2026, 5), to: ym(2026, 7), skipped: [] })
     expect(suggestedTarget(SERIES, 2026, 4)).toBeNull()
   })
 
   test('deja afuera un mes sin pagos a prestadores cargados: su margen no fue real', () => {
     // La prestadora recién se carga en julio: junio queda sin ese costo
     const late = buildFinanceSeries([
-      source(5, [row('a'), row('b')]),
+      source(5, [row('a'), row('b')], 0, { invoiced: true }),
       source(6, [row('a'), row('b', { transport_gross: 11000 })]),
       source(7, [row('a'), row('b'), row('c', { ...PROMO, promo_index: 1 })])
     ], { ...COSTS, providers: [{ ...COSTS.providers[0], createdAt: '2026-07-01T12:00:00Z' }] })
     expect(late[0].costs.providersMissing).toBe(true)
     const s = suggestedTarget(late, 2026, 7)
     expect(s).toMatchObject({ months: 2, from: ym(2026, 6), to: ym(2026, 7), skipped: [ym(2026, 5)] })
-    expect(s.income).toBe(60000 + 125000)
+    expect(s.income).toBe(60000 + 136000)
     // El margen promedio no lo deja afuera, pero lo nombra
     expect(financeQuadrantsV2(late, 2026, 7, KPI_OPTIONS).average.incompleteMonths).toEqual([ym(2026, 5)])
   })
@@ -212,17 +224,19 @@ describe('meta de margen neto', () => {
 describe('paquetes de promo en el KPI', () => {
   const q = month => financeQuadrantsV2(SERIES, 2026, month, KPI_OPTIONS)
 
+  // Lo que mueven las promos va con IVA: el IVA de cada mes del paquete se paga
+  // cuando ese mes se factura, no en el ancla.
   test('el ancla trae el adelanto del paquete', () => {
-    expect(packageEffect(q(7))).toMatchObject({ advance: 50000, covered: 0, net: 50000, packages: 1 })
+    expect(packageEffect(q(7))).toMatchObject({ advance: 91500 - 30500, covered: 0, net: 61000, packages: 1 })
   })
 
   test('el mes 2 de una promo sin cobrar espera su paquete: no está cubierto', () => {
-    expect(packageEffect(q(8))).toMatchObject({ advance: 0, covered: 0, awaiting: 25000, net: -25000, awaitingMonths: 1 })
+    expect(packageEffect(q(8))).toMatchObject({ advance: 0, covered: 0, awaiting: 30500, net: -30500, awaitingMonths: 1 })
   })
 
   test('con el paquete cobrado, el mes 2 está cubierto y resta su servicio', () => {
     const paid = buildFinanceSeries([source(8, [row('a'), row('c', { ...PROMO, promo_index: 2, payment_status: 'prepaid', paid_amount: 0 })])], COSTS)
-    expect(packageEffect(financeQuadrantsV2(paid, 2026, 8, KPI_OPTIONS))).toMatchObject({ covered: 25000, awaiting: 0, net: -25000, coveredMonths: 1 })
+    expect(packageEffect(financeQuadrantsV2(paid, 2026, 8, KPI_OPTIONS))).toMatchObject({ covered: 30500, awaiting: 0, net: -30500, coveredMonths: 1 })
   })
 
   test('un mes sin promos no lleva marca', () => {

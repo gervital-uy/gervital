@@ -35,7 +35,12 @@ export default function FinanceSection({ selected, onSelectMonth }) {
   const data = useMonthData(FINANCE_DATA_KEY, loadFinanceData, current)
   const raw = data.status === 'ready' ? data.data : null
 
-  const series = useMemo(() => (raw ? buildFinanceSeries(raw.sources, raw.costs) : null), [raw])
+  // El mes en curso y el anterior llevan el IVA de lo que falta facturar estimado.
+  const { year: currentYear, month: currentMonth } = current
+  const series = useMemo(
+    () => (raw ? buildFinanceSeries(raw.sources, raw.costs, { current: { year: currentYear, month: currentMonth } }) : null),
+    [raw, currentYear, currentMonth]
+  )
   const q = useMemo(
     () => (series ? financeQuadrantsV2(series, selected.year, selected.month, KPI_OPTIONS) : null),
     [series, selected.year, selected.month]

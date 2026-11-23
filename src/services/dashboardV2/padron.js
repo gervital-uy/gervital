@@ -69,11 +69,17 @@ export const VAT = { attendance: 1.22, transport: 1.10 }
 // Neto de un importe con IVA, redondeado como lo emite biller.
 export const netOfGross = (gross, rate) => Math.round(num(gross) / rate)
 
-// IVA contenido en un importe con IVA, línea por línea.
-export function ivaOf({ attGross, transGross }) {
+// IVA contenido en un importe con IVA, por línea.
+export function ivaLinesOf({ attGross, transGross }) {
   const att = num(attGross)
   const trans = num(transGross)
-  return (att - netOfGross(att, VAT.attendance)) + (trans - netOfGross(trans, VAT.transport))
+  return { att: att - netOfGross(att, VAT.attendance), trans: trans - netOfGross(trans, VAT.transport) }
+}
+
+// IVA contenido en un importe con IVA, línea por línea.
+export function ivaOf(lines) {
+  const { att, trans } = ivaLinesOf(lines)
+  return att + trans
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i

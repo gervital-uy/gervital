@@ -1,10 +1,11 @@
 import {
   splitByLines, linesTotal, financeMonths, panelIncome, cashIncome, providerActiveIn, partitionExtras,
-  directorContributionForMonth, monthCosts, buildFinanceSeries, incomeOf, personalOf, operatingOf,
+  directorContributionForMonth, monthCosts, buildFinanceMonth, buildFinanceSeries, incomeOf, personalOf, operatingOf,
   expensesOf, resultOf, change, marginKpisV2, financeQuadrantsV2, bridgeStepsV2, expensesByCategoryV2,
-  cashAndTaxesV2, lineRevenueV2, breakevenV2, shadowedTemplates, templatesForMonth, PROVIDERS_TABLE_SINCE
+  cashAndTaxesV2, lineRevenueV2, breakevenV2, shadowedTemplates, templatesForMonth, PROVIDERS_TABLE_SINCE,
+  invoicedVat, panelInvoiceLines
 } from './financeSeriesV2'
-import { buildPadron, collectionTotals } from './padron'
+import { buildPadron, collectionTotals, ivaOf } from './padron'
 import { monthlyCostToCompany, directorContributionAsOf } from '../salaries/salaryCalc'
 
 // Montos con IVA, como los devuelve get_month_collection_panel. month es 0-indexed.
@@ -30,6 +31,8 @@ const SEP_PANEL = [
   panelRow('d', { attendance_gross: 27000, promo_index: 2, promo_total_amount: 81000, promo_id: 'p0', payment_status: 'prepaid', paid_amount: 0 }),
   panelRow('e', { attendance_gross: 39000, payment_status: 'paid', paid_amount: 38000, paid_date: '2026-09-08' })
 ]
+
+const COSTS_EMPTY = {}
 
 const LINE_KEYS = ['attGross', 'transGross', 'attNet', 'transNet']
 const expectLinesEqual = (a, b) => LINE_KEYS.forEach(k => expect(a[k]).toBe(b[k]))
@@ -138,6 +141,113 @@ describe('cashIncome — caja real por fecha de pago', () => {
     expect(cash.transGross).toBe(15360)
     expect(linesTotal(otherMonths, true)).toBe(27000)
     expect(counts).toEqual({ payments: 3, paymentsOtherMonths: 1, paymentsPackages: 1 })
+  })
+})
+
+// Una factura emitida, con las líneas que guarda mark_invoice_emitted.
+const invoice = (id, attGross, transGross = 0, invoiceDate = '2026-09-30') => ({
+  client_id: id, invoice_date: invoiceDate, attendance_chargeable_gross: attGross, transport_chargeable_gross: transGross
+})
+const monthSource = (year, month, panel, invoices = []) => ({
+  year, month, panel, invoices, payments: [], variableRows: [], extraordinaryRows: []
+})
+
+describe('invoicedVat — el IVA del mes sale de lo facturado', () => {
+  test('cada factura emitida por sus líneas: asistencia al 22%, transporte al 10%', () => {
+    const vat = invoicedVat([invoice('a', 30000), invoice('b', 24000, 5120)], SEP_PANEL)
+    // 30.000 → 24.590 + 5.410; 24.000 → 19.672 + 4.328; 5.120 → 4.655 + 465
+    expect(vat.issued).toEqual({ att: 5410 + 4328, trans: 465 })
+    expect(vat.invoiceCount).toBe(2)
+    // Sin el flag no se estima nada: un mes viejo sin facturar no paga IVA
+    expect(vat.estimated).toEqual({ att: 0, trans: 0 })
+    expect(vat.estimatedRows).toBe(0)
+    expect(vat.total).toEqual(vat.issued)
+  })
+
+  test('el estimado: solo con el flag y solo las filas que falta emitir', () => {
+    const panel = [
+      panelRow('a', { invoice_status: 'invoiced', payment_status: 'paid', paid_amount: 30000 }),
+      panelRow('b', { attendance_gross: 24000, transport_gross: 5120 })
+    ]
+    const vat = invoicedVat([invoice('a', 30000)], panel, { estimate: true })
+    expect(vat.issued).toEqual({ att: 5410, trans: 0 })
+    expect(vat.estimated).toEqual({ att: 4328, trans: 465 })
+    expect(vat.estimatedRows).toBe(1)
+    expect(vat.total).toEqual({ att: 5410 + 4328, trans: 465 })
+  })
+
+  test('lo que falta emitir se estima con lo que propone biller', () => {
+    // Promo: siempre su servicio, aunque el ancla haya cobrado el paquete entero y un
+    // mes cubierto no haya cobrado nada
+    expect(panelInvoiceLines(SEP_PANEL[2])).toEqual({ attGross: 27000, transGross: 5120 })
+    expect(panelInvoiceLines(SEP_PANEL[3])).toEqual({ attGross: 27000, transGross: 0 })
+    // Cobrado sin promo: lo cobrado, prorrateado entre las líneas como el servicio
+    expect(panelInvoiceLines(SEP_PANEL[4])).toEqual({ attGross: 38000, transGross: 0 })
+    const partial = panelRow('f', { attendance_gross: 24000, transport_gross: 5120, payment_status: 'paid', paid_amount: 26000 })
+    expect(panelInvoiceLines(partial)).toEqual({ attGross: 21429, transGross: 4571 })
+    // Sin cobrar: el servicio. Una fila en $0 no suma IVA ni cuenta
+    expect(panelInvoiceLines(SEP_PANEL[1])).toEqual({ attGross: 24000, transGross: 5120 })
+    const vat = invoicedVat([], [panelRow('z', { attendance_gross: 0 })], { estimate: true })
+    expect(vat.estimatedRows).toBe(0)
+  })
+
+  test('sub-facturación: se paga el IVA de lo facturado, no el del servicio ni el de lo cobrado', () => {
+    // Servicio y cobro de 30.000, factura de 20.000: el IVA es el de los 20.000
+    const panel = [panelRow('a', { invoice_status: 'invoiced', payment_status: 'paid', paid_amount: 30000 })]
+    const row = buildFinanceMonth(monthSource(2026, 8, panel, [invoice('a', 20000)]), COSTS_EMPTY)
+    expect(row.vat.total.att).toBe(20000 - 16393)
+    expect(incomeOf(row, { withIva: true })).toBe(30000)
+    expect(incomeOf(row)).toBe(30000 - (20000 - 16393))
+  })
+
+  test('el banco sin IVA es el banco con IVA menos el IVA del mes, por línea', () => {
+    const row = buildFinanceMonth(monthSource(2026, 8, SEP_PANEL, [invoice('a', 30000)]), COSTS_EMPTY, { estimateVat: true })
+    expect(row.income.bank.attNet).toBe(row.income.bank.attGross - row.vat.total.att)
+    expect(row.income.bank.transNet).toBe(row.income.bank.transGross - row.vat.total.trans)
+  })
+})
+
+// Lourdes: promo de 3 meses de 72.900 cada uno, cobrada entera en noviembre. Cada mes
+// se factura y paga su IVA (13.146), aunque la plata entre toda en el ancla.
+describe('promo prepaga: el IVA de cada mes va en el mes en que se factura', () => {
+  const promo = { attendance_gross: 72900, promo_total_amount: 218700, promo_id: 'L', invoice_status: 'invoiced' }
+  const anchor = panelRow('L', { ...promo, promo_index: 1, payment_status: 'paid', paid_amount: 218700, paid_date: '2026-11-05' })
+  const covered = i => panelRow('L', { ...promo, promo_index: i, payment_status: 'prepaid', paid_amount: 0 })
+  const rows = buildFinanceSeries([
+    monthSource(2026, 10, [anchor], [invoice('L', 72900, 0, '2026-11-30')]),
+    monthSource(2026, 11, [covered(2)], [invoice('L', 72900, 0, '2026-12-31')]),
+    monthSource(2027, 0, [covered(3)], [invoice('L', 72900, 0, '2027-01-31')])
+  ], COSTS_EMPTY)
+
+  test('el ancla entra con el paquete menos su IVA; los meses cubiertos pagan IVA sin entrada', () => {
+    expect(rows.map(r => incomeOf(r))).toEqual([218700 - 13146, -13146, -13146])
+    expect(rows.map(r => r.vat.total.att)).toEqual([13146, 13146, 13146])
+  })
+
+  test('en el total da lo mismo que sacarle el IVA al paquete entero', () => {
+    const total = rows.reduce((acc, r) => acc + incomeOf(r), 0)
+    // 218.700 / 1,22 = 179.262: el modelo viejo lo ponía todo en noviembre
+    expect(total).toBe(179262)
+    expect(total).toBe(Math.round(218700 / 1.22))
+  })
+})
+
+describe('buildFinanceSeries — ventana del IVA estimado', () => {
+  const pending = [panelRow('a')]
+  const months = [monthSource(2026, 6, pending), monthSource(2026, 7, pending), monthSource(2026, 8, pending)]
+
+  test('estima el mes en curso (el último de la serie) y el anterior, no los más viejos', () => {
+    const [jul, aug, sep] = buildFinanceSeries(months, COSTS_EMPTY)
+    expect(jul.vat.estimatedRows).toBe(0)
+    expect(incomeOf(jul)).toBe(30000)
+    expect(aug.vat.estimatedRows).toBe(1)
+    expect(sep.vat.estimatedRows).toBe(1)
+    expect(incomeOf(sep)).toBe(30000 - 5410)
+  })
+
+  test('con current explícito la ventana sale de ahí', () => {
+    const [jul, aug, sep] = buildFinanceSeries(months, COSTS_EMPTY, { current: { year: 2026, month: 9 } })
+    expect([jul, aug, sep].map(r => r.vat.estimatedRows)).toEqual([0, 0, 1])
   })
 })
 
@@ -350,8 +460,14 @@ describe('financeQuadrantsV2 — el mes como estado de resultados', () => {
     expect(q.resultPct).toBeCloseTo((q.result / q.income) * 100)
   })
 
-  test('ya entró y falta salen del estado de cada fila y suman el banco', () => {
-    expect(q.collected + q.pending).toBe(q.income)
+  test('ya entró y falta salen del estado de cada fila y, con el ajuste de IVA, suman el banco', () => {
+    // Con IVA suman el banco tal cual
+    const gross = financeQuadrantsV2(series, 2026, 8, { withIva: true })
+    expect(gross.collected + gross.pending).toBe(gross.income)
+    expect(gross.vatAdjustment).toBe(0)
+    // Sin IVA, cada fila va sin el IVA de lo cobrado; el ajuste lleva al de lo facturado
+    expect(q.collected + q.pending + q.vatAdjustment).toBe(q.income)
+    expect(q.vatIssued + q.vatEstimated).toBe(cashAndTaxesV2(sep).vat)
     expect(q.paidOff).toBe(1)
     expect(q.paidDiff).toBeLessThan(0)
     expect(q.packages).toBe(1)
@@ -424,7 +540,7 @@ describe('expensesByCategoryV2 — sin personal, contra el mes anterior', () => 
 })
 
 describe('cashAndTaxesV2 — caja e IVA del mes', () => {
-  test('banco, cobrado, pendiente y el IVA del servicio por línea', () => {
+  test('banco, cobrado, pendiente y el IVA de lo facturado por línea', () => {
     const c = cashAndTaxesV2(sep)
     expect(c.bank).toBe(193480)
     expect(c.collected + c.pending).toBe(c.bank)
@@ -432,10 +548,13 @@ describe('cashAndTaxesV2 — caja e IVA del mes', () => {
     expect(c.collectedPct).toBeCloseTo((164360 / 193480) * 100)
     expect(c.cash).toBe(30000)
     expect(c.cashOwnMonth).toBe(30000)
-    // IVA: cada fila con su tasa (asistencia 22%, transporte 10%)
-    const accrued = sep.income.accrued
-    expect(c.vat).toBe(157240 - accrued.attNet - accrued.transNet)
+    // IVA: el de lo que se factura, cada fila con su tasa (asistencia 22%, transporte
+    // 10%). Sep todavía se factura: todo va estimado, con lo que propone biller (e
+    // cobró 38.000 contra 39.000 de servicio: se le factura lo cobrado).
+    expect(c.vat).toBe(SEP_PANEL.reduce((acc, p) => acc + ivaOf(panelInvoiceLines(p)), 0))
     expect(c.vatTransport).toBe((5120 - 4655) * 2)
+    expect(c).toMatchObject({ vatIssued: 0, invoiceCount: 0, estimatedRows: 5 })
+    expect(c.vatEstimated).toBe(c.vat)
     expect(cashAndTaxesV2(null)).toBeNull()
   })
 })

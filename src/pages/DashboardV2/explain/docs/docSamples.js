@@ -1,5 +1,5 @@
 import { buildPadron, collectionTotals, invoicingTotals } from '../../../../services/dashboardV2/padron'
-import { buildFinanceSeries, financeQuadrantsV2 } from '../../../../services/dashboardV2/financeSeriesV2'
+import { buildFinanceSeries, financeQuadrantsV2, panelInvoiceLines } from '../../../../services/dashboardV2/financeSeriesV2'
 import { financeCards } from '../../../../services/dashboardV2/financeCards'
 import { buildTransportEconomics } from '../../../../services/dashboardV2/transportEconomics'
 import {
@@ -41,27 +41,34 @@ const base = { cfp, monthLabel: 'octubre 2026' }
 // una plantilla fija cargada después sobre un gasto que ya era variable; ago:
 // arranca una promo de 3 meses y una cuota queda pendiente; sep: el mes 2 de esa
 // promo no aporta, otro mes 2 espera el cobro de su paquete y un gasto variable
-// grande lo deja en rojo.
+// grande lo deja en rojo. jun y jul ya están facturados; ago y sep (el mes en curso
+// y el anterior) estiman el IVA de lo que falta facturar, y en sep una cuota ya se
+// facturó, para que el IVA tenga parte emitida y parte estimada.
 const finRow = (id, over = {}) => ({
   client_id: id, attendance_gross: 30500, transport_gross: 0, payment_status: 'paid', paid_amount: 30500,
   promo_index: null, promo_total_amount: null, promo_id: null, ...over
 })
+const finInvoiced = panel => panel.map(p => ({ ...p, invoice_status: 'invoiced' }))
 const finSource = (month, panel, variable = 0, rows = []) => ({
   year: 2026,
   month,
   panel,
   payments: [],
+  invoices: panel.filter(p => p.invoice_status === 'invoiced').map(p => {
+    const { attGross, transGross } = panelInvoiceLines(p)
+    return { client_id: p.client_id, year: 2026, month, attendance_chargeable_gross: attGross, transport_chargeable_gross: transGross }
+  }),
   variableRows: [...(variable ? [{ year: 2026, month, amount: variable, categoryName: 'Alimentación' }] : []), ...rows],
   extraordinaryRows: []
 })
 const FIN_PROMO = { promo_id: 'p1', promo_total_amount: 91500 }
 const FIN_SUPPLIES = { year: 2026, month: 6, amount: 4000, description: 'Insumos varios', createdAt: '2026-07-10T12:00:00Z', categoryName: 'Insumos' }
 const FIN_SOURCES = [
-  finSource(5, [finRow('a', { paid_amount: 31000 }), finRow('b')]),
-  finSource(6, [finRow('a'), finRow('b', { transport_gross: 11000, paid_amount: 40000 })], 0, [FIN_SUPPLIES]),
+  finSource(5, finInvoiced([finRow('a', { paid_amount: 31000 }), finRow('b')])),
+  finSource(6, finInvoiced([finRow('a'), finRow('b', { transport_gross: 11000, paid_amount: 40000 })]), 0, [FIN_SUPPLIES]),
   finSource(7, [finRow('a'), finRow('b', { payment_status: 'pending', paid_amount: null }), finRow('c', { ...FIN_PROMO, promo_index: 1, paid_amount: 91500 })]),
   finSource(8, [
-    finRow('a'),
+    finRow('a', { invoice_status: 'invoiced' }),
     finRow('b'),
     finRow('c', { ...FIN_PROMO, promo_index: 2, payment_status: 'prepaid', paid_amount: 0 }),
     finRow('d', { promo_id: 'p2', promo_total_amount: 61000, promo_index: 2, payment_status: 'pending', paid_amount: null })
