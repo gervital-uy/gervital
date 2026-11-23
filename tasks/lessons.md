@@ -102,3 +102,17 @@ ahí cada warning de ESLint como error. Un `useLayoutEffect` sin dependencias qu
 no corren ESLint, así que tampoco lo veían.
 - Regla: antes de cualquier push a master, `CI=true npx craco build` tiene que terminar en
   "Compiled successfully". Un warning local es un deploy roto.
+
+## Portar una maqueta es portar también sus textos
+En el dashboard v2 cambié muchos títulos y subtítulos de la maqueta ("cupo" → "lugar",
+"Ingresos, gastos y margen" → "Mes a mes, en pesos", "usuarios" → "clientes", etc.) sin
+avisarle a nadie, y el cliente no reconocía su propio dashboard. Solo uno de esos cambios
+estaba acordado (decisión 4 del plan). Los demás entraron al implementar y nadie los revisó
+como lista.
+- Regla: el texto visible de una maqueta es parte del diseño. Se copia literal.
+- Si un texto de la maqueta describe mal el dato real, no se reescribe por cuenta propia:
+  se anota en una lista "textos que cambiarían" con maqueta / propuesta / por qué, y se
+  pregunta antes de cambiarlo.
+- Al cerrar cada fase, comparar las etiquetas de la UI contra la maqueta (script de
+  extracción de títulos, subtítulos y props `label`/`hint`/`title`) y mostrar las
+  diferencias.
