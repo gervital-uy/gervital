@@ -60,6 +60,7 @@ import Tooltip from '../../components/ui/Tooltip'
 import DeactivateClientModal from './DeactivateClientModal'
 import ReactivateClientModal from './ReactivateClientModal'
 import { isInactiveOn } from '../../services/clients/inactivityPeriods'
+import { calendarMonths } from '../../services/clients/calendarMonths'
 import RecoveryCreditsModal from './RecoveryCreditsModal'
 import ClientTests from './ClientTests'
 import ClientFollowups from './ClientFollowups'
@@ -201,8 +202,8 @@ export default function ClientDetail() {
     container.style.scrollBehavior = prevBehavior
 
     // Los meses definitivos llegan con las facturas: hasta entonces se muestra el fallback.
-    if (invoices.length > 0) didCenterCurrentMonth.current = true
-  }, [loading, invoices])
+    if (client && calendarMonths({ client, invoices }).length > 0) didCenterCurrentMonth.current = true
+  }, [loading, invoices, client])
 
   const loadClientData = async ({ silent = false } = {}) => {
     if (!silent) setLoading(true)
@@ -351,6 +352,9 @@ export default function ClientDetail() {
       </div>
     )
   }
+
+  // Beneficencia / a prueba no tienen facturas, pero su calendario se muestra igual.
+  const months = calendarMonths({ client, invoices })
 
   const nextExpiry = (() => {
     if (!recoveryCredits.length) return { label: 'Sin días', className: 'text-gray-400' }
@@ -864,7 +868,7 @@ export default function ClientDetail() {
 
       {/* Month cards horizontal scroll */}
       <div ref={monthsScrollRef} className="flex gap-4 overflow-x-auto pb-4 snap-x snap-mandatory" style={{ scrollBehavior: 'smooth' }}>
-        {invoices.length === 0 ? (
+        {months.length === 0 ? (
           // Fallback: show current + next 2 months while invoices load
           [new Date(), addMonths(new Date(), 1), addMonths(new Date(), 2)].map((d, i) => (
             <MonthCard
@@ -883,13 +887,13 @@ export default function ClientDetail() {
             />
           ))
         ) : (
-          invoices.map(inv => (
+          months.map(({ year, month, invoice }) => (
             <MonthCard
-              key={`${inv.year}-${inv.month}`}
+              key={`${year}-${month}`}
               client={client}
-              year={inv.year}
-              month={inv.month}
-              invoice={inv}
+              year={year}
+              month={month}
+              invoice={invoice}
               allInvoices={invoices}
               promotions={promotions}
               attendance={attendance}
