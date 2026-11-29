@@ -73,6 +73,7 @@ import Card from '../../components/ui/Card'
 import Modal from '../../components/ui/Modal'
 import Input, { Textarea, Checkbox } from '../../components/ui/Input'
 import { filterItems, groupByCategory } from '../../services/costs/costsFilters'
+import { VAT_TYPE_OPTIONS, vatAmountFor, vatError, vatTypeLabel } from '../../services/expenses/expenseVat'
 import CostsFilterBar from './CostsFilterBar'
 import CategoryGroup from './CategoryGroup'
 import ContingencyFundBar from './ContingencyFundBar'
@@ -1008,6 +1009,7 @@ function FixedExpenseCard({ fixed, year, month, onEdit, onDelete }) {
         <div className="text-right">
           <p className="text-lg font-semibold text-gray-900">{formatCurrency(Number(fixed.amount))}</p>
           <p className="text-xs text-gray-400">{formatCurrency(monthly)}/mes</p>
+          <VatNote item={fixed} />
         </div>
       </div>
       <div className="flex items-center justify-between mt-3 pt-3 border-t border-gray-100">
@@ -1039,6 +1041,7 @@ function VariableExpenseCard({ expense, supplierName, onEdit, onDelete }) {
         <div className="text-right">
           <p className="text-lg font-semibold text-gray-900">{formatCurrency(Number(expense.amount))}</p>
           <p className="text-xs text-gray-400">{format(parseDateOnly(expense.date), 'd MMM', { locale: es })}</p>
+          <VatNote item={expense} />
         </div>
       </div>
       <div className="flex gap-2 mt-3 pt-3 border-t border-gray-100 justify-end">
@@ -1109,6 +1112,66 @@ function SupplierSelect({ value, onChange, suppliers }) {
   )
 }
 
+// IVA de un gasto. `amount` es el total con IVA; con "Libre" se escribe el
+// monto de IVA a mano. Debajo, el desglose neto/IVA del total.
+function VatField({ amount, vatType, customVat, onChange }) {
+  const total = parseFloat(amount) || 0
+  const vat = vatAmountFor(amount, vatType, customVat)
+  const error = vatError(amount, vatType, customVat)
+  return (
+    <div>
+      <div className="grid grid-cols-2 gap-4">
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">IVA</label>
+          <select
+            value={vatType}
+            onChange={(e) => onChange({ vatType: e.target.value })}
+            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+          >
+            {VAT_TYPE_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        </div>
+        {vatType === 'custom' && (
+          <Input
+            label="Monto de IVA"
+            type="number"
+            step="0.01"
+            min="0"
+            value={customVat}
+            onChange={(e) => onChange({ customVat: e.target.value })}
+            error={error}
+            required
+          />
+        )}
+      </div>
+      {vatType !== 'none' && total > 0 && !error && (
+        <p className="text-xs text-gray-500 mt-1">
+          Neto {formatCurrency(total - vat)} · IVA {formatCurrency(vat)}
+        </p>
+      )}
+    </div>
+  )
+}
+
+// Campos de IVA del form a partir de un gasto guardado (o vacíos).
+const vatFormFields = (item) => ({
+  vatType: item?.vatType || 'none',
+  customVat: item?.vatType === 'custom' ? String(item.vatAmount ?? '') : ''
+})
+
+// Campos de IVA del payload a partir del form.
+const vatPayload = (form) => ({
+  vatType: form.vatType,
+  vatAmount: vatAmountFor(form.amount, form.vatType, form.customVat)
+})
+
+// Línea chica de IVA en las cards; null si el gasto no tiene IVA.
+function VatNote({ item }) {
+  const label = vatTypeLabel(item.vatType)
+  if (!label) return null
+  return <p className="text-xs text-gray-400">{label}: {formatCurrency(Number(item.vatAmount))}</p>
+}
+
 const MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic']
 
 // Fixed expense modal (template)
@@ -1117,7 +1180,8 @@ function FixedExpenseModal({ isOpen, onClose, fixed, categories, suppliers, onSa
   const empty = {
     description: '', categoryId: '', supplierId: '', amount: '',
     periodMonths: 1, startYear: now.getFullYear(), startMonth: now.getMonth(),
-    hasEnd: false, endYear: now.getFullYear(), endMonth: now.getMonth(), notes: ''
+    hasEnd: false, endYear: now.getFullYear(), endMonth: now.getMonth(), notes: '',
+    ...vatFormFields(null)
   }
   const [form, setForm] = useState(empty)
   const [loading, setLoading] = useState(false)
@@ -1135,7 +1199,8 @@ function FixedExpenseModal({ isOpen, onClose, fixed, categories, suppliers, onSa
         hasEnd: fixed.endYear != null && fixed.endMonth != null,
         endYear: fixed.endYear ?? now.getFullYear(),
         endMonth: fixed.endMonth ?? now.getMonth(),
-        notes: fixed.notes || ''
+        notes: fixed.notes || '',
+        ...vatFormFields(fixed)
       })
     } else {
       setForm(empty)
@@ -1147,6 +1212,7 @@ function FixedExpenseModal({ isOpen, onClose, fixed, categories, suppliers, onSa
 
   const submit = async (e) => {
     e.preventDefault()
+    if (vatError(form.amount, form.vatType, form.customVat)) return
     setLoading(true)
     const payload = {
       description: form.description,
@@ -1158,7 +1224,8 @@ function FixedExpenseModal({ isOpen, onClose, fixed, categories, suppliers, onSa
       startMonth: Number(form.startMonth),
       endYear: form.hasEnd ? Number(form.endYear) : null,
       endMonth: form.hasEnd ? Number(form.endMonth) : null,
-      notes: form.notes
+      notes: form.notes,
+      ...vatPayload(form)
     }
     try {
       if (fixed) await updateFixedExpense(fixed.id, payload)
@@ -1179,7 +1246,7 @@ function FixedExpenseModal({ isOpen, onClose, fixed, categories, suppliers, onSa
         <Input label="Descripción" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Ej: Alquiler del local" required />
         <CategorySelect value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} categories={categories} />
         <div className="grid grid-cols-2 gap-4">
-          <Input label="Monto por pago" type="number" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required />
+          <Input label="Monto por pago (con IVA)" type="number" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required />
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Periodicidad</label>
             <select value={form.periodMonths} onChange={(e) => setForm({ ...form, periodMonths: Number(e.target.value) })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500">
@@ -1187,6 +1254,7 @@ function FixedExpenseModal({ isOpen, onClose, fixed, categories, suppliers, onSa
             </select>
           </div>
         </div>
+        <VatField amount={form.amount} vatType={form.vatType} customVat={form.customVat} onChange={(patch) => setForm(f => ({ ...f, ...patch }))} />
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Primer pago (mes)</label>
@@ -1227,7 +1295,7 @@ function FixedExpenseModal({ isOpen, onClose, fixed, categories, suppliers, onSa
 // Variable expense modal (one-off)
 function VariableExpenseModal({ isOpen, onClose, expense, categories, suppliers, selectedYear, selectedMonth, onSave }) {
   const [loading, setLoading] = useState(false)
-  const [form, setForm] = useState({ supplierId: '', categoryId: '', description: '', amount: '', date: '', notes: '', isOneOff: false })
+  const [form, setForm] = useState({ supplierId: '', categoryId: '', description: '', amount: '', date: '', notes: '', isOneOff: false, ...vatFormFields(null) })
 
   useEffect(() => {
     if (expense) {
@@ -1238,11 +1306,12 @@ function VariableExpenseModal({ isOpen, onClose, expense, categories, suppliers,
         amount: expense.amount?.toString() || '',
         date: expense.date || '',
         notes: expense.notes || '',
-        isOneOff: expense.isOneOff || false
+        isOneOff: expense.isOneOff || false,
+        ...vatFormFields(expense)
       })
     } else {
       const defaultDate = new Date(selectedYear, selectedMonth, 1)
-      setForm({ supplierId: '', categoryId: '', description: '', amount: '', date: format(defaultDate, 'yyyy-MM-dd'), notes: '', isOneOff: false })
+      setForm({ supplierId: '', categoryId: '', description: '', amount: '', date: format(defaultDate, 'yyyy-MM-dd'), notes: '', isOneOff: false, ...vatFormFields(null) })
     }
   }, [expense, isOpen, selectedYear, selectedMonth])
 
@@ -1252,6 +1321,7 @@ function VariableExpenseModal({ isOpen, onClose, expense, categories, suppliers,
 
   const submit = async (e) => {
     e.preventDefault()
+    if (vatError(form.amount, form.vatType, form.customVat)) return
     setLoading(true)
     const expenseDate = parseDateOnly(form.date)
     const payload = {
@@ -1263,7 +1333,8 @@ function VariableExpenseModal({ isOpen, onClose, expense, categories, suppliers,
       notes: form.notes,
       isOneOff: form.isOneOff,
       year: expenseDate.getFullYear(),
-      month: expenseDate.getMonth()
+      month: expenseDate.getMonth(),
+      ...vatPayload(form)
     }
     try {
       if (expense) await updateExpense(expense.id, payload)
@@ -1284,9 +1355,10 @@ function VariableExpenseModal({ isOpen, onClose, expense, categories, suppliers,
         <Input label="Descripción" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Ej: Reparación de heladera" required />
         <CategorySelect value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} categories={categories} />
         <div className="grid grid-cols-2 gap-4">
-          <Input label="Monto" type="number" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required />
+          <Input label="Monto total (con IVA)" type="number" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required />
           <Input label="Fecha" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} required />
         </div>
+        <VatField amount={form.amount} vatType={form.vatType} customVat={form.customVat} onChange={(patch) => setForm(f => ({ ...f, ...patch }))} />
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Notas</label>
           <textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500" />
@@ -1331,7 +1403,8 @@ function CopyLastMonthVariablesModal({ isOpen, onClose, year, month, onSaved }) 
         categoryId: e.categoryId,
         categoryName: e.categoryName,
         supplierId: e.supplierId,
-        amount: String(e.amount ?? '')
+        amount: String(e.amount ?? ''),
+        ...vatFormFields(e)
       }))))
       .catch(() => setRows([]))
       .finally(() => setLoading(false))
@@ -1340,6 +1413,7 @@ function CopyLastMonthVariablesModal({ isOpen, onClose, year, month, onSaved }) 
 
   const setRow = (i, patch) => setRows(rs => rs.map((r, idx) => idx === i ? { ...r, ...patch } : r))
   const selected = rows.filter(r => r.include && parseFloat(r.amount) > 0)
+  const hasVatError = selected.some(r => vatError(r.amount, r.vatType, r.customVat))
 
   const confirm = async () => {
     setSaving(true)
@@ -1354,7 +1428,8 @@ function CopyLastMonthVariablesModal({ isOpen, onClose, year, month, onSaved }) 
           date,
           notes: '',
           year,
-          month
+          month,
+          ...vatPayload(r)
         })
       }
       onSaved()
@@ -1383,6 +1458,12 @@ function CopyLastMonthVariablesModal({ isOpen, onClose, year, month, onSaved }) 
               <div className="flex-1 min-w-0">
                 <p className="font-medium text-gray-900 truncate">{r.description}</p>
                 {r.categoryName && <p className="text-xs text-gray-400">{r.categoryName}</p>}
+                {vatTypeLabel(r.vatType) && (
+                  <p className={`text-xs ${r.include && vatError(r.amount, r.vatType, r.customVat) ? 'text-red-600' : 'text-gray-400'}`}>
+                    {vatTypeLabel(r.vatType)}: {formatCurrency(vatAmountFor(r.amount, r.vatType, r.customVat))}
+                    {r.include && vatError(r.amount, r.vatType, r.customVat) ? ' — supera el monto' : ''}
+                  </p>
+                )}
               </div>
               <input
                 type="number"
@@ -1396,7 +1477,7 @@ function CopyLastMonthVariablesModal({ isOpen, onClose, year, month, onSaved }) 
       )}
       <div className="flex gap-3 justify-end pt-4">
         <Button type="button" variant="secondary" onClick={onClose}>Cancelar</Button>
-        <Button type="button" onClick={confirm} loading={saving} disabled={selected.length === 0}>
+        <Button type="button" onClick={confirm} loading={saving} disabled={selected.length === 0 || hasVatError}>
           Agregar {selected.length > 0 ? `(${selected.length})` : ''}
         </Button>
       </div>
@@ -1407,7 +1488,7 @@ function CopyLastMonthVariablesModal({ isOpen, onClose, year, month, onSaved }) 
 // Extraordinary expense modal (contingency fund)
 function ExtraordinaryExpenseModal({ isOpen, onClose, expense, categories, suppliers, selectedYear, selectedMonth, onSave }) {
   const [loading, setLoading] = useState(false)
-  const [form, setForm] = useState({ supplierId: '', categoryId: '', description: '', amount: '', date: '', notes: '' })
+  const [form, setForm] = useState({ supplierId: '', categoryId: '', description: '', amount: '', date: '', notes: '', ...vatFormFields(null) })
 
   useEffect(() => {
     if (expense) {
@@ -1417,11 +1498,12 @@ function ExtraordinaryExpenseModal({ isOpen, onClose, expense, categories, suppl
         description: expense.description || '',
         amount: expense.amount?.toString() || '',
         date: expense.date || '',
-        notes: expense.notes || ''
+        notes: expense.notes || '',
+        ...vatFormFields(expense)
       })
     } else {
       const defaultDate = new Date(selectedYear, selectedMonth, 1)
-      setForm({ supplierId: '', categoryId: '', description: '', amount: '', date: format(defaultDate, 'yyyy-MM-dd'), notes: '' })
+      setForm({ supplierId: '', categoryId: '', description: '', amount: '', date: format(defaultDate, 'yyyy-MM-dd'), notes: '', ...vatFormFields(null) })
     }
   }, [expense, isOpen, selectedYear, selectedMonth])
 
@@ -1429,6 +1511,7 @@ function ExtraordinaryExpenseModal({ isOpen, onClose, expense, categories, suppl
 
   const submit = async (e) => {
     e.preventDefault()
+    if (vatError(form.amount, form.vatType, form.customVat)) return
     setLoading(true)
     const expenseDate = parseDateOnly(form.date)
     const payload = {
@@ -1439,7 +1522,8 @@ function ExtraordinaryExpenseModal({ isOpen, onClose, expense, categories, suppl
       date: form.date,
       notes: form.notes,
       year: expenseDate.getFullYear(),
-      month: expenseDate.getMonth()
+      month: expenseDate.getMonth(),
+      ...vatPayload(form)
     }
     try {
       if (expense) await updateExtraordinary(expense.id, payload)
@@ -1460,9 +1544,10 @@ function ExtraordinaryExpenseModal({ isOpen, onClose, expense, categories, suppl
         <Input label="Descripción" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Ej: Reparación imprevista" required />
         <CategorySelect value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })} categories={categories} />
         <div className="grid grid-cols-2 gap-4">
-          <Input label="Monto" type="number" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required />
+          <Input label="Monto total (con IVA)" type="number" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required />
           <Input label="Fecha" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} required />
         </div>
+        <VatField amount={form.amount} vatType={form.vatType} customVat={form.customVat} onChange={(patch) => setForm(f => ({ ...f, ...patch }))} />
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Notas</label>
           <textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} rows={2} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500" />

@@ -33,7 +33,9 @@ export async function createExtraordinary(expenseData) {
       year: expenseData.year,
       month: expenseData.month,
       date: expenseData.date,
-      notes: expenseData.notes || null
+      notes: expenseData.notes || null,
+      vat_type: expenseData.vatType || 'none',
+      vat_amount: expenseData.vatAmount || 0
     })
     .select()
     .single()
@@ -51,6 +53,8 @@ export async function updateExtraordinary(id, expenseData) {
   if (expenseData.month !== undefined) updateData.month = expenseData.month
   if (expenseData.date !== undefined) updateData.date = expenseData.date
   if (expenseData.notes !== undefined) updateData.notes = expenseData.notes
+  if (expenseData.vatType !== undefined) updateData.vat_type = expenseData.vatType
+  if (expenseData.vatAmount !== undefined) updateData.vat_amount = expenseData.vatAmount
 
   const { data, error } = await supabase
     .from('extraordinary_expenses')
@@ -77,6 +81,8 @@ function transformExtraordinary(expense) {
     year: expense.year,
     month: expense.month,
     date: expense.date,
-    notes: expense.notes
+    notes: expense.notes,
+    vatType: expense.vat_type,
+    vatAmount: Number(expense.vat_amount)
   }
 }

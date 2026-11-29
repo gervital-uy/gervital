@@ -233,9 +233,19 @@ default es **siempre** "cobrable + recupero", sin importar el mes.
   date: string,
   status: 'pending' | 'paid',
   paidAt: string | null,
-  notes: string
+  notes: string,
+  vatType: 'none' | 'vat_10' | 'vat_22' | 'custom',  // default 'none'
+  vatAmount: number           // IVA incluido en amount
 }
 ```
+
+**IVA en gastos** (migración 097): aplica a gastos fijos, variables y extraordinarios
+(no a sueldos, prestadores ni extras de empleadas). `amount` es siempre el **total con
+IVA**, lo que sale de caja. El trigger `expense_vat_sync` deriva `vat_amount` del tipo:
+`none` → 0, `vat_10`/`vat_22` → `round(amount - amount / 1.10|1.22, 2)`, `custom` → el monto
+que escribe el usuario ("Libre"). El front replica el cálculo sólo para mostrar el
+desglose (`src/services/expenses/expenseVat.js`). El dashboard todavía no usa el IVA
+compras: el "IVA a pagar" sigue siendo sólo el de lo facturado.
 
 ### PlanPricing (Precios de planes)
 ```javascript

@@ -34,7 +34,9 @@ export async function createExpense(expenseData) {
       month: expenseData.month,
       date: expenseData.date,
       notes: expenseData.notes || null,
-      is_one_off: expenseData.isOneOff || false
+      is_one_off: expenseData.isOneOff || false,
+      vat_type: expenseData.vatType || 'none',
+      vat_amount: expenseData.vatAmount || 0
     })
     .select()
     .single()
@@ -53,6 +55,8 @@ export async function updateExpense(id, expenseData) {
   if (expenseData.date !== undefined) updateData.date = expenseData.date
   if (expenseData.notes !== undefined) updateData.notes = expenseData.notes
   if (expenseData.isOneOff !== undefined) updateData.is_one_off = expenseData.isOneOff
+  if (expenseData.vatType !== undefined) updateData.vat_type = expenseData.vatType
+  if (expenseData.vatAmount !== undefined) updateData.vat_amount = expenseData.vatAmount
 
   const { data, error } = await supabase
     .from('expenses')
@@ -80,6 +84,8 @@ function transformExpense(expense) {
     month: expense.month,
     date: expense.date,
     notes: expense.notes,
-    isOneOff: expense.is_one_off ?? expense.isOneOff ?? false
+    isOneOff: expense.is_one_off ?? expense.isOneOff ?? false,
+    vatType: expense.vat_type,
+    vatAmount: Number(expense.vat_amount)
   }
 }

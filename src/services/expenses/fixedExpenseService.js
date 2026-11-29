@@ -47,10 +47,12 @@ function toRow(input) {
     start_month: input.startMonth,
     end_year: input.endYear ?? null,
     end_month: input.endMonth ?? null,
-    notes: input.notes || null
+    notes: input.notes || null,
+    vat_type: input.vatType || 'none',
+    vat_amount: input.vatAmount || 0
   }
 }
 
 function normalizeAmounts(row) {
-  return { ...row, amount: Number(row.amount) }
+  return { ...row, amount: Number(row.amount), vatAmount: Number(row.vatAmount) }
 }
