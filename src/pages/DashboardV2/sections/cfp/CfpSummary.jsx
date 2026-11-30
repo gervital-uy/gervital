@@ -95,15 +95,13 @@ export default function CfpSummary({ domain, collection: c, invoicing: f, issue 
                 <button
                   type="button"
                   onClick={issue.onIssueAll}
-                  disabled={issue.count === 0 || !!issue.opensOn || issue.busy}
+                  disabled={issue.count === 0 || issue.busy}
                   className="rounded-xl bg-emerald-600 px-5 py-2.5 text-[13px] font-semibold text-white shadow-sm hover:bg-emerald-700 transition-colors whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Emitir todas las facturas ({issue.count})
                 </button>
                 <p className="text-[11px] text-gray-400">
-                  {issue.opensOn
-                    ? `Se emiten desde el ${formatShortDate(issue.opensOn)}, último día hábil del mes`
-                    : `Con fecha ${formatShortDate(issue.invoiceDate)}, último día hábil del mes`}
+                  Con fecha {formatShortDate(issue.invoiceDate)}, último día hábil del mes
                 </p>
               </div>
             )}

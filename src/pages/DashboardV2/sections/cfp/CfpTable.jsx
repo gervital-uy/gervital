@@ -80,14 +80,12 @@ function IssueAction({ row, actions }) {
   }
   if (actions.canIssue(row)) {
     const failure = actions.failures[row.id]
-    const closed = actions.opensOn ? `Las facturas de este mes se emiten desde el ${formatShortDate(actions.opensOn)}, su último día hábil` : null
     return (
       <>
         <button
           type="button"
           onClick={e => { e.stopPropagation(); actions.onIssueRow(row) }}
-          disabled={actions.busy || !!closed}
-          title={closed || undefined}
+          disabled={actions.busy}
           className="text-[12px] font-semibold text-emerald-700 hover:text-emerald-800 rounded-lg border border-emerald-200 px-2.5 py-1 hover:bg-emerald-50 transition-colors whitespace-nowrap disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
         >
           {row.emitError ? 'Reintentar' : 'Emitir'}

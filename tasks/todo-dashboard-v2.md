@@ -112,8 +112,8 @@ e independientes de la v2.
       Antes del deploy el error ya había salido una vez: A-3475 (sep-26, 96.360 = el paquete). Pendiente: publicar el
       front (la ficha de producción todavía propone lo cobrado en el ancla de una promo).
 - [x] Fase 4 — Facturación (sin emitir contra producción: la prueba queda pendiente)
-      Emitir una (hoja con lo que se imprime, total, IVA y fecha fija) o en lote (de a una, 1,1 s entre llamadas, detener,
-      reintentar). Fecha = último día hábil del mes y no antes. Antes de cada factura relee el mes y recalcula: no emite un
+      Emitir una (hoja con lo que se imprime, total, IVA y fecha) o en lote (de a una, 1,1 s entre llamadas, detener,
+      reintentar). Fecha elegible, por defecto el último día hábil del mes (2026-11-30: ya no se bloquea antes). Antes de cada factura relee el mes y recalcula: no emite un
       monto distinto del que se vio. Control oct-26: 50 facturas listas, 1.871.480 (asistencia 1.689.400 + transporte
       182.080), IVA 321.206, 19 con transporte, ninguna trabada; el ancla de 426057b2 sale por 27.000 y no por 81.000.
       Revisión adversarial: 21 confirmados y corregidos (lote congelado en StrictMode, corrección pendiente y asistencia en
@@ -480,7 +480,7 @@ Si se prefiere arrancar por el análisis, Asistencia (sin backend y sin escritur
 - La licencia queda fuera del denominador de asistencia, y la unidad es el día-cliente.
 - "Cobrado" en Gestión es el `paid_amount` de las filas del mes; Finanzas mide la caja por fecha de pago.
 - Para emitir hay que haber cobrado (bloqueo en la UI). Email y dirección solo generan aviso.
-- La fecha de emisión queda fija en el último día hábil del mes.
+- La fecha de emisión (y vencimiento) se elige al emitir; el default es el último día hábil del mes. Una fecha futura se avisa, no se bloquea (2026-11-30, a pedido del usuario: así era el dashboard anterior).
 - El navegador de meses llega hasta el mes en curso.
 - Hacer clic en una fila la selecciona, y además hay un enlace a la ficha del cliente.
 - El vencimiento es el día 10, como dice CLAUDE.md.

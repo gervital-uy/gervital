@@ -3,6 +3,7 @@ import Sheet from '../../ui/Sheet'
 import { formatShortDate, money, plural } from '../../format'
 import { emitInvoices } from '../../../../services/dashboardV2/invoicing'
 import { invoiceDetail, normalizeSearch } from './cfpText'
+import InvoiceDateField from './InvoiceDateField'
 
 const STATE = {
   queued: { label: 'en cola', cls: 'bg-gray-100 text-gray-500' },
@@ -19,9 +20,11 @@ const stateOf = r => (r.ok ? 'ok' : r.skipped ? 'skipped' : r.stale ? 'stale' : 
 // factura espera su respuesta antes de la siguiente, y así se sabe cuál falló. La
 // lista queda fija desde que se abre (la recarga del padrón no la mueve), no se
 // cierra mientras emite y se puede detener después de la factura en curso. El
-// resultado de toda la sesión (reintentos incluidos) se entrega al cerrar.
+// resultado de toda la sesión (reintentos incluidos) se entrega al cerrar. La fecha
+// se elige antes de empezar y queda fija para todo el lote, reintentos incluidos.
 export default function InvoiceBatchSheet({ rows, year, month, monthLabel, invoiceDate, excluded, onRunningChange, onRunFinished, onClose }) {
   const titleId = useId()
+  const [date, setDate] = useState(invoiceDate)
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState(() => new Set(rows.map(r => r.id)))
   const [states, setStates] = useState({})
@@ -86,7 +89,7 @@ export default function InvoiceBatchSheet({ rows, year, month, monthLabel, invoi
 
   const run = async runIds => {
     const list = rows.filter(r => runIds.includes(r.id))
-    if (!list.length || running) return
+    if (!list.length || running || !date) return
     stopRef.current = false
     setRunning(true)
     onRunningChange(true)
@@ -95,6 +98,7 @@ export default function InvoiceBatchSheet({ rows, year, month, monthLabel, invoi
     const results = await emitInvoices(list, {
       year,
       month,
+      date,
       shouldStop: () => stopRef.current,
       onProgress: (id, state, error) => {
         if (!mountedRef.current) return
@@ -157,7 +161,7 @@ export default function InvoiceBatchSheet({ rows, year, month, monthLabel, invoi
                 ].filter(Boolean).join(' · ')}
               </p>
               <p className={`text-[12px] mt-0.5 ${pendingAfter ? 'text-amber-800' : 'text-emerald-800'}`}>
-                {money(issuedAmount)} facturados con fecha {formatShortDate(invoiceDate)}
+                {money(issuedAmount)} facturados con fecha {formatShortDate(date)}
                 {summary.failed + summary.skipped > 0 && ' · lo rechazado y lo detenido se puede reintentar'}
                 {summary.stale > 0 && ' · lo que cambió se revisa en la tabla: cerrá el lote y volvé a abrirlo'}
               </p>
@@ -239,13 +243,14 @@ export default function InvoiceBatchSheet({ rows, year, month, monthLabel, invoi
 
         <div className="shrink-0">
           <div className="px-5 pb-3">
-            <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 px-3 py-2 flex items-baseline justify-between gap-3">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Fecha de emisión y vencimiento</p>
-              <p className="text-[13.5px] font-semibold text-gray-900 tabular-nums">{formatShortDate(invoiceDate)}</p>
-            </div>
-            <p className="text-[11px] text-gray-400 mt-1.5">
-              Último día hábil de {monthLabel}. No se edita: todas las facturas del mes salen con esa fecha.
-            </p>
+            <InvoiceDateField
+              value={date}
+              defaultDate={invoiceDate}
+              monthLabel={monthLabel}
+              onChange={setDate}
+              disabled={started}
+              note="Todas las facturas del lote salen con esta fecha."
+            />
           </div>
 
           <div className="px-5 py-3 border-t border-gray-100 flex items-center justify-end gap-2">
@@ -266,7 +271,7 @@ export default function InvoiceBatchSheet({ rows, year, month, monthLabel, invoi
               <button
                 type="button"
                 onClick={() => run([...selected])}
-                disabled={running || selected.size === 0}
+                disabled={running || selected.size === 0 || !date}
                 className="rounded-xl bg-emerald-600 px-4 py-2 text-[13px] font-semibold text-white hover:bg-emerald-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {running

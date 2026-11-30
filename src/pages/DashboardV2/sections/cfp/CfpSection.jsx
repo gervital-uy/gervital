@@ -12,7 +12,7 @@ import { collectionTotals, invoicingTotals, sortRows } from '../../../../service
 import {
   canCollect, paymentDateError, paymentDateWindow, registerPayments, revertBlock, revertPayment
 } from '../../../../services/dashboardV2/collect'
-import { emissionOpensOn, emitInvoices, invoiceDateOf } from '../../../../services/dashboardV2/invoicing'
+import { emitInvoices, invoiceDateOf } from '../../../../services/dashboardV2/invoicing'
 import { normalizeSearch, searchText } from './cfpText'
 import CfpSummary from './CfpSummary'
 import BlockedBanner from './BlockedBanner'
@@ -105,9 +105,8 @@ export default function CfpSection({ selected }) {
     dayRef.current = today
     invalidate('padron')
   }, [today, invalidate])
-  // Las facturas del mes salen con fecha de su último día hábil, y no antes.
+  // Fecha por defecto de las facturas del mes: su último día hábil (se elige otra al emitir).
   const invoiceDate = invoiceDateOf(year, month)
-  const opensOn = emissionOpensOn(year, month, today)
   const canIssue = r => canBill && r.canEmit
 
   // Lo que ya no se puede cobrar o emitir (se cobró, se emitió, cambió la promo) sale
@@ -117,14 +116,14 @@ export default function CfpSection({ selected }) {
     if (!rows) return
     const collectable = new Set(rows.filter(r => canCollect(r, { canManagePromos })).map(r => r.id))
     const issuable = new Set(rows.filter(r => canBill && r.canEmit).map(r => r.id))
-    const selectable = domain === 'collection' ? collectable : new Set(opensOn ? [] : issuable)
+    const selectable = domain === 'collection' ? collectable : issuable
     const keep = open => map => (Object.keys(map).every(id => open.has(id)) ? map : Object.fromEntries(Object.entries(map).filter(([id]) => open.has(id))))
     setSelectedIds(s => ([...s].every(id => selectable.has(id)) ? s : new Set([...s].filter(id => selectable.has(id)))))
     setDates(keep(collectable))
     setNotes(keep(collectable))
     setFailures(keep(collectable))
     setIssueFailures(keep(issuable))
-  }, [rows, canManagePromos, canBill, opensOn, domain])
+  }, [rows, canManagePromos, canBill, domain])
 
   const status = STATUS_FILTERS[domain].some(s => s.key === statusByDomain[domain]) ? statusByDomain[domain] : 'pending'
   const totals = useMemo(() => (rows ? { collection: collectionTotals(rows), invoicing: invoicingTotals(rows) } : null), [rows])
@@ -242,12 +241,12 @@ export default function CfpSection({ selected }) {
   // Las hojas de emisión quedan atadas al mes en que se abrieron.
   const bound = () => ({ year, month, monthLabel, invoiceDate, key: monthKey })
 
-  const issueOne = async ({ row, year: y, month: m, key }) => {
+  const issueOne = async ({ row, year: y, month: m, key }, date) => {
     setBusy(true)
     setOutcome(null)
     let results
     try {
-      results = await emitInvoices([row], { year: y, month: m })
+      results = await emitInvoices([row], { year: y, month: m, date })
     } catch (error) {
       results = [{ id: row.id, ok: false, error: error.message }]
     }
@@ -273,9 +272,8 @@ export default function CfpSection({ selected }) {
     busy: locked,
     failures: issueFailures,
     selected: selectedIds,
-    opensOn,
     canIssue,
-    canSelect: r => canIssue(r) && !opensOn,
+    canSelect: canIssue,
     onIssueRow: row => setIssuing({ row, ...bound() }),
     onToggle: id => setSelectedIds(s => (s.has(id) ? without(s, [id]) : new Set([...s, id]))),
     onClearSelection: () => setSelectedIds(new Set()),
@@ -344,7 +342,7 @@ export default function CfpSection({ selected }) {
                   domain={domain}
                   collection={totals.collection}
                   invoicing={totals.invoicing}
-                  issue={canBill ? { count: issuable.length, opensOn, invoiceDate, busy: locked, onIssueAll: () => openBatch(issuable, true) } : null}
+                  issue={canBill ? { count: issuable.length, invoiceDate, busy: locked, onIssueAll: () => openBatch(issuable, true) } : null}
                 />
                 {domain === 'invoicing' && (
                   <BlockedBanner invoicing={totals.invoicing} onlyBlocked={blockedMode} onToggle={() => setOnlyBlocked(!blockedMode)} />
@@ -400,7 +398,7 @@ export default function CfpSection({ selected }) {
             invoiceDate={issuing.invoiceDate}
             busy={locked}
             onCancel={() => setIssuing(null)}
-            onConfirm={() => issueOne(issuing)}
+            onConfirm={date => issueOne(issuing, date)}
           />
         )}
         {batch && (

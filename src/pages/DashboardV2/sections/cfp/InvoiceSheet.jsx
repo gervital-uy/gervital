@@ -1,8 +1,9 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import Sheet from '../../ui/Sheet'
-import { formatLongDate, money } from '../../format'
+import { money } from '../../format'
 import { ivaOf } from '../../../../services/dashboardV2/padron'
 import { invoicePreview } from '../../../../services/dashboardV2/invoicing'
+import InvoiceDateField from './InvoiceDateField'
 
 const BOX = 'rounded-xl border border-gray-100 px-4 py-3'
 const CAPTION = 'text-[10px] font-semibold uppercase tracking-wide text-gray-400'
@@ -18,9 +19,11 @@ function ReceiverField({ label, value, missing, tone }) {
 
 // Paso previo de una factura: qué se emite, a quién y con qué fecha. Muestra el
 // texto que va impreso en el comprobante y el monto que sale, que es el servicio del
-// mes (en un primer mes de promo, no el paquete cobrado).
+// mes (en un primer mes de promo, no el paquete cobrado). onConfirm recibe la fecha
+// elegida.
 export default function InvoiceSheet({ row, monthLabel, invoiceDate, busy, onCancel, onConfirm }) {
   const titleId = useId()
+  const [date, setDate] = useState(invoiceDate)
   const name = `${row.firstName} ${row.lastName}`.trim()
   const { lines, items, total } = invoicePreview(row)
   const iva = ivaOf(lines)
@@ -66,13 +69,7 @@ export default function InvoiceSheet({ row, monthLabel, invoiceDate, busy, onCan
           </p>
         )}
 
-        <div className="rounded-xl border border-emerald-100 bg-emerald-50/60 px-4 py-3">
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Fecha de emisión y vencimiento</p>
-          <p className="text-[15px] font-semibold text-gray-900 mt-0.5 tabular-nums">{formatLongDate(invoiceDate)}</p>
-          <p className="text-[11.5px] text-gray-500 mt-1 leading-relaxed">
-            Último día hábil de {monthLabel}. Se emite con esa fecha, no con la de hoy.
-          </p>
-        </div>
+        <InvoiceDateField value={date} defaultDate={invoiceDate} monthLabel={monthLabel} onChange={setDate} disabled={busy} />
 
         <div className={`${BOX} flex flex-col gap-1`}>
           <p className={CAPTION}>Datos del receptor</p>
@@ -103,8 +100,8 @@ export default function InvoiceSheet({ row, monthLabel, invoiceDate, busy, onCan
         </button>
         <button
           type="button"
-          onClick={onConfirm}
-          disabled={busy}
+          onClick={() => onConfirm(date)}
+          disabled={busy || !date}
           className="rounded-xl bg-emerald-600 px-4 py-2 text-[13px] font-semibold text-white hover:bg-emerald-700 transition-colors disabled:opacity-60"
         >
           {busy ? 'Emitiendo…' : isRetry ? 'Reintentar' : 'Emitir factura'}

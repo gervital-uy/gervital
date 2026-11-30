@@ -28,16 +28,9 @@ export const STALE_CORRECTION = 'El cobro del mes quedó para corregir: resolvel
 // padrón (o corregir la ficha) y volver a mirar.
 const notRetryable = message => Object.assign(new Error(message), { stale: true })
 
-// Las facturas de un mes salen con fecha del último día hábil de ese mes (emisión y
-// vencimiento), no con la del día en que se aprieta el botón.
+// Fecha por defecto de las facturas de un mes (emisión y vencimiento): su último día
+// hábil, no el día en que se aprieta el botón. Al emitir se puede elegir otra.
 export const invoiceDateOf = (year, month) => format(lastBusinessDayOfMonth(year, month), 'yyyy-MM-dd')
-
-// Antes de esa fecha no se emite: la factura saldría con fecha futura. Devuelve la
-// fecha desde la que se puede emitir, o null si ya se puede.
-export function emissionOpensOn(year, month, today) {
-  const date = invoiceDateOf(year, month)
-  return today && today < date ? date : null
-}
 
 // Concepto de la línea de asistencia, igual que el modal de la ficha. Sin plan
 // conocido no se manda y biller arma el suyo.
@@ -112,8 +105,8 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 // Emite de a una y en orden. Un error no corta el resto: devuelve el resultado de
 // cada fila (ok; error, con stale si reintentar no lo arregla; o skipped si se
 // detuvo antes de llegar). onProgress avisa cuándo empieza y cómo termina cada una.
-export async function emitInvoices(rows, { year, month, onProgress = () => {}, shouldStop = () => false, pause = RATE_LIMIT_MS }) {
-  const date = invoiceDateOf(year, month)
+// date es la fecha de emisión y vencimiento de todas (por defecto, invoiceDateOf).
+export async function emitInvoices(rows, { year, month, date = invoiceDateOf(year, month), onProgress = () => {}, shouldStop = () => false, pause = RATE_LIMIT_MS }) {
   const results = []
   let calledBiller = false
   for (const row of rows) {

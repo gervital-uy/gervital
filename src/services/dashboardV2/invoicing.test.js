@@ -1,5 +1,5 @@
 import {
-  attendanceConcept, emissionOpensOn, emitInvoices, invoiceDateOf, invoicePreview, prepareInvoice,
+  attendanceConcept, emitInvoices, invoiceDateOf, invoicePreview, prepareInvoice,
   STALE_CORRECTION, STALE_ISSUED, STALE_UNPAID
 } from './invoicing'
 import { calculateMonthBilling } from '../invoices/invoiceService'
@@ -34,10 +34,12 @@ describe('fecha de emisión', () => {
     expect(invoiceDateOf(2027, 0)).toBe('2027-01-29') // 30 sábado, 31 domingo
   })
 
-  test('no se emite antes de esa fecha', () => {
-    expect(emissionOpensOn(2026, 9, '2026-10-31')).toBeNull()
-    expect(emissionOpensOn(2026, 9, '2026-10-30')).toBeNull()
-    expect(emissionOpensOn(2026, 10, '2026-11-15')).toBe('2026-11-30')
+  test('la fecha elegida pisa la del mes, en emisión y vencimiento', async () => {
+    getMonthPaymentStates.mockReset().mockImplementation((y, m, [id]) => Promise.resolve(live(cuota)))
+    calculateMonthBilling.mockReset().mockResolvedValue(billingOf(cuota))
+    emitInvoice.mockReset().mockResolvedValue({ ok: true, serie: 'A', numero: '3500' })
+    await emitInvoices([cuota], { year: 2026, month: 9, date: '2026-10-27', pause: 0 })
+    expect(emitInvoice).toHaveBeenCalledWith('c', 2026, 9, expect.objectContaining({ fechaEmision: '2026-10-27', fechaVencimiento: '2026-10-27' }))
   })
 })
 

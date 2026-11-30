@@ -128,3 +128,13 @@ cobra el paquete en el ancla pero factura mes a mes).
 - Lo único que se estima es el mes en curso y el anterior (que a veces se factura con días de
   atraso), para las filas todavía sin emitir, con la misma regla de default que la edge
   function `biller`. Se marca como estimado. En un mes más viejo, lo no facturado no paga IVA.
+
+## No sacar una opción que la versión anterior daba
+El v2 dejó la fecha de emisión fija en el último día hábil del mes ("No se edita") y
+bloqueó emitir antes de esa fecha. El dashboard anterior dejaba elegir emisión y
+vencimiento, y el usuario lo necesitaba ("por lo que sea, debería poder emitir con la
+fecha que yo quiera").
+- Regla: al portar un flujo, lo que el flujo viejo dejaba editar sigue siendo editable. Un
+  buen default (el último día hábil) va como valor inicial, no como candado.
+- Si un candado parece necesario, se propone y lo confirma el usuario antes de
+  implementarlo; una fecha rara se avisa, no se bloquea.
