@@ -3,6 +3,9 @@ import { createClient } from 'jsr:@supabase/supabase-js@2'
 // No mailing system: new users and password resets use this fixed default.
 const INITIAL_PASSWORD = 'Password1234!'
 
+// Mismo CHECK que public.users.role (migración 098).
+const VALID_ROLES = ['operador', 'admin', 'contador', 'superadmin']
+
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -47,13 +50,25 @@ Deno.serve(async (req) => {
 
     if (action === 'create') {
       const { name, email, role } = body
+      if (!VALID_ROLES.includes(role)) return json({ error: 'Rol inválido' }, 400)
+      // El rol NO va en user_metadata: esa la escribe el propio usuario (signup,
+      // PUT /auth/v1/user). app_metadata sólo la escribe la service_role, y es lo
+      // único que lee el trigger handle_new_user desde la migración 098.
       const { data, error } = await admin.auth.admin.createUser({
         email,
         password: INITIAL_PASSWORD,
         email_confirm: true,
-        user_metadata: { name, role }
+        user_metadata: { name },
+        app_metadata: { role }
       })
       if (error) return json({ error: error.message }, 400)
+      // GoTrue aplica app_metadata en un UPDATE posterior al INSERT que dispara el
+      // trigger, así que el perfil nace 'operador': el rol se fija explícito acá.
+      // Anda igual antes y después de la 098.
+      const { error: roleErr } = await admin.from('users').update({ role }).eq('auth_id', data.user.id)
+      if (roleErr) {
+        return json({ error: `Usuario creado pero no se pudo asignar el rol (${roleErr.message}). Editalo desde Accesos.` }, 500)
+      }
       return json({ authId: data.user.id })
     }
 

@@ -74,7 +74,7 @@ export async function loadCommercial() {
 }
 
 // Guarda el aforo por turno, solo cuando alguien lo pide desde la pantalla (la RLS
-// de app_settings deja escribir a admin y superadmin).
+// de app_settings deja escribir sólo al superadmin, desde la migración 098).
 export async function saveShiftCapacity(value) {
   const text = String(value ?? '').trim()
   if (!isValidShiftCapacity(text)) {

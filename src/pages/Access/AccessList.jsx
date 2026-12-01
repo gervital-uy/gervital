@@ -7,28 +7,48 @@ import Input, { Select } from '../../components/ui/Input'
 import Card from '../../components/ui/Card'
 import Modal from '../../components/ui/Modal'
 
-// MOCKED RES - Opciones de roles
+// Roles, de menos a más permisos. Lo que habilita cada uno vive en FEATURE_ROLES
+// (AuthContext) y en la RLS; estas tarjetas lo cuentan.
 const ROLE_OPTIONS = [
   { value: 'operador', label: 'Operador' },
   { value: 'admin', label: 'Admin' },
+  { value: 'contador', label: 'Contador' },
   { value: 'superadmin', label: 'Superadmin' }
 ]
 
-const ROLE_LABELS = {
-  operador: 'Operador',
-  admin: 'Admin',
-  superadmin: 'Superadmin'
-}
+const ROLE_LABELS = Object.fromEntries(ROLE_OPTIONS.map(r => [r.value, r.label]))
 
-const ROLE_DESCRIPTIONS = {
-  operador: 'Clientes, grupos, transporte y costos (sin información financiera)',
-  admin: 'Todo lo del operador + precios, facturación y cobranza',
-  superadmin: 'Acceso completo: usuarios, dashboard financiero y sueldos'
-}
+const ROLE_CARDS = [
+  {
+    role: 'operador',
+    description: 'Clientes, grupos, transporte y asistencia. Sin costos ni información financiera.',
+    allowed: ['Clientes', 'Grupos', 'Transporte'],
+    denied: ['Costos', 'Finanzas']
+  },
+  {
+    role: 'admin',
+    description: 'Todo lo del operador + faltas y recuperaciones, facturación, cobranza y carga de gastos operativos.',
+    allowed: ['Operación', 'Facturación', 'Cobranza', 'Carga de gastos'],
+    denied: ['Estructura de costos', 'Sueldos', 'Usuarios']
+  },
+  {
+    role: 'contador',
+    description: 'Todo lo del admin + estructura de costos, sueldos y prestadores (solo lectura).',
+    allowed: ['Operación', 'Facturación', 'Costos', 'Sueldos (lectura)'],
+    denied: ['Dashboard financiero', 'Usuarios']
+  },
+  {
+    role: 'superadmin',
+    description: 'Acceso completo: usuarios, dashboard financiero y sueldos.',
+    allowed: ['✓ Todo'],
+    denied: []
+  }
+]
 
 const ROLE_BADGE = {
   operador: { bg: 'bg-teal-100', text: 'text-teal-700' },
   admin: { bg: 'bg-indigo-100', text: 'text-indigo-700' },
+  contador: { bg: 'bg-amber-100', text: 'text-amber-700' },
   superadmin: { bg: 'bg-purple-100', text: 'text-purple-700' }
 }
 const roleBadge = (role) => ROLE_BADGE[role] || ROLE_BADGE.operador
@@ -160,36 +180,21 @@ export default function AccessList() {
       </div>
 
       {/* Roles info */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-        <Card className="p-4">
-          <h3 className="font-medium text-gray-900">Operador</h3>
-          <p className="text-sm text-gray-500 mt-1">{ROLE_DESCRIPTIONS.operador}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <span className="px-2 py-1 bg-green-100 text-green-700 text-xs rounded">Clientes</span>
-            <span className="px-2 py-1 bg-green-100 text-green-700 text-xs rounded">Grupos</span>
-            <span className="px-2 py-1 bg-green-100 text-green-700 text-xs rounded">Transporte</span>
-            <span className="px-2 py-1 bg-green-100 text-green-700 text-xs rounded">Proveedores</span>
-            <span className="px-2 py-1 bg-red-100 text-red-700 text-xs rounded">❌ Finanzas</span>
-          </div>
-        </Card>
-        <Card className="p-4">
-          <h3 className="font-medium text-gray-900">Admin</h3>
-          <p className="text-sm text-gray-500 mt-1">{ROLE_DESCRIPTIONS.admin}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <span className="px-2 py-1 bg-green-100 text-green-700 text-xs rounded">Operación</span>
-            <span className="px-2 py-1 bg-green-100 text-green-700 text-xs rounded">Facturación</span>
-            <span className="px-2 py-1 bg-green-100 text-green-700 text-xs rounded">Cobranza</span>
-            <span className="px-2 py-1 bg-red-100 text-red-700 text-xs rounded">❌ Usuarios</span>
-            <span className="px-2 py-1 bg-red-100 text-red-700 text-xs rounded">❌ Sueldos</span>
-          </div>
-        </Card>
-        <Card className="p-4">
-          <h3 className="font-medium text-gray-900">Superadmin</h3>
-          <p className="text-sm text-gray-500 mt-1">{ROLE_DESCRIPTIONS.superadmin}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <span className="px-2 py-1 bg-green-100 text-green-700 text-xs rounded">✓ Todo</span>
-          </div>
-        </Card>
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+        {ROLE_CARDS.map(card => (
+          <Card key={card.role} className="p-4">
+            <h3 className="font-medium text-gray-900">{ROLE_LABELS[card.role]}</h3>
+            <p className="text-sm text-gray-500 mt-1">{card.description}</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {card.allowed.map(label => (
+                <span key={label} className="px-2 py-1 bg-green-100 text-green-700 text-xs rounded">{label}</span>
+              ))}
+              {card.denied.map(label => (
+                <span key={label} className="px-2 py-1 bg-red-100 text-red-700 text-xs rounded">❌ {label}</span>
+              ))}
+            </div>
+          </Card>
+        ))}
       </div>
 
       {/* Loading */}

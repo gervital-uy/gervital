@@ -54,7 +54,7 @@ export default function CommercialSection({ selected }) {
   const [cohortView, setCohortView] = useState('quarter')
 
   // Aforo: probar un valor recalcula la ocupación y el mapa sin guardar nada;
-  // guardarlo en la configuración del centro es un botón aparte (admin y superadmin,
+  // guardarlo en la configuración del centro es un botón aparte (sólo superadmin,
   // como la RLS de app_settings: la misma feature que el fondo de contingencia).
   const [trialCapacity, setTrialCapacity] = useState(null)
   const [save, setSave] = useState({ status: 'idle' })

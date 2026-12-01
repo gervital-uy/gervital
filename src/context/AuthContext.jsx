@@ -4,19 +4,29 @@ import { supabase } from '../services/supabase/client'
 const AuthContext = createContext(null)
 
 // Feature -> roles allowed. Single source of truth for RBAC.
+// Roles: operador < admin < contador < superadmin. El contador ve y opera todo lo
+// del admin, más la estructura de costos y los sueldos (en lectura). La base lo
+// refuerza: is_admin_or_superadmin() incluye al contador (migración 098).
 const FEATURE_ROLES = {
-  clients: ['operador', 'admin', 'superadmin'],
+  clients: ['operador', 'admin', 'contador', 'superadmin'],
   // Registrar/deshacer faltas y marcar recuperos: mueve plata (cobra o descuenta
   // un día, otorga o consume un crédito), así que no es operativo.
-  attendance_edit: ['admin', 'superadmin'],
-  costs: ['admin', 'superadmin'],
-  billing: ['admin', 'superadmin'],
-  salaries: ['superadmin'],
+  attendance_edit: ['admin', 'contador', 'superadmin'],
+  // Entrar a /costos: cargar gastos variables y el directorio de proveedores.
+  costs: ['admin', 'contador', 'superadmin'],
+  // La estructura de costos: indicadores del mes, fondo de contingencia (con sus
+  // gastos extraordinarios) y gastos fijos. El admin no la ve.
+  costs_overview: ['contador', 'superadmin'],
+  billing: ['admin', 'contador', 'superadmin'],
+  // Ver sueldos, prestadores y extraordinarios de empleados; editarlos, sólo superadmin.
+  salaries: ['contador', 'superadmin'],
+  salaries_edit: ['superadmin'],
   dashboard_financials: ['superadmin'],
   users: ['superadmin'],
   promotions: ['superadmin'],
-  statistics: ['admin', 'superadmin'],
-  expense_settings: ['admin', 'superadmin'],
+  statistics: ['admin', 'contador', 'superadmin'],
+  // Categorías de gastos, % del fondo de contingencia y el resto de app_settings.
+  expense_settings: ['superadmin'],
   // Dashboard v2 (rediseño, convive con el legacy): arranca solo para superadmin.
   // Cada pestaña además pide su propia feature (billing, dashboard_financials, statistics).
   dashboard_v2: ['superadmin']

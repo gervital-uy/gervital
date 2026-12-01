@@ -68,7 +68,8 @@ Deno.serve(async (req) => {
     const { data: callerProfile } = await admin.from('users').select('role').eq('auth_id', caller.id).single()
     const role = callerProfile?.role
     if (!role) return json({ error: 'No autorizado' }, 403)
-    const isBilling = role === 'admin' || role === 'superadmin'
+    // Facturación: admin+ (admin, contador y superadmin), como billing en FEATURE_ROLES.
+    const isBilling = role === 'admin' || role === 'contador' || role === 'superadmin'
 
     const body = await req.json()
     const { action } = body

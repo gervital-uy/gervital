@@ -59,7 +59,7 @@ src/services/
   id: string,
   name: string,
   email: string,
-  role: 'operador' | 'admin' | 'superadmin',
+  role: 'operador' | 'admin' | 'contador' | 'superadmin',
   createdAt: string // YYYY-MM-DD
 }
 ```
@@ -439,12 +439,14 @@ const chargeableAmount = (chargeableDays.length / plannedDays.length) * monthlyP
 - CRUD de proveedores
 - Categorías: Alimentación, Limpieza, Transporte, Salud, Insumos, etc.
 
-### 7. Gastos (Admin, Superadmin)
+### 7. Gastos (Admin, Contador, Superadmin)
+- El admin carga gastos variables y el directorio de proveedores; la estructura de costos
+  (indicadores, fondo de contingencia, gastos fijos) la ven contador y superadmin
 - Gastos recurrentes vs extraordinarios
 - Asociados a proveedores
 - Estados: pendiente/pagado
 - Resumen mensual
-- Sección **Sueldos** (Solo Superadmin): el input es el **sueldo líquido mensual** + si la
+- Sección **Sueldos** (la ve el contador, la edita sólo el superadmin): el input es el **sueldo líquido mensual** + si la
   empleada **aporta IRPF**. Todo lo demás se deriva (migraciones 079/080):
 
   ```
@@ -501,15 +503,21 @@ haberlo.
 
 ## Roles y Permisos
 
-Tres roles: `operador` < `admin` < `superadmin`. Fuente de verdad en frontend:
+Cuatro roles: `operador` < `admin` < `contador` < `superadmin`. Fuente de verdad en frontend:
 `FEATURE_ROLES` en `src/context/AuthContext.jsx` (feature → roles), expuesta vía
 `hasAccess(feature)` y el helper puro `roleHasAccess(role, feature)`. Reforzado en
-backend con RLS (helper `is_admin_or_superadmin()`, migración 020). Las RPC de asistencia
+backend con RLS: `is_admin_or_superadmin()` es **admin+** (incluye al contador, migración 098) e
+`is_contador_or_superadmin()` guarda la estructura de costos y la lectura de sueldos. Las RPC de asistencia
 (`register_absence`, `register_absence_range`, `unregister_absence`,
 `mark_day_recovery_attended`) son `SECURITY DEFINER` y saltean la RLS, así que llevan la
 misma guarda `is_admin_or_superadmin()` adentro (migración 084).
 
-Features: `clients`, `costs`, `billing`, `attendance_edit`, `salaries`, `dashboard_financials`, `users`.
+Features: `clients`, `attendance_edit`, `billing`, `statistics`, `costs`, `costs_overview`, `salaries`,
+`salaries_edit`, `expense_settings`, `dashboard_financials`, `dashboard_v2`, `promotions`, `users`.
+
+Las vistas de costos (`expenses_view`, `fixed_expenses_view`, `extraordinary_expenses_view`,
+`suppliers_view`) y `users_view` son `security_invoker` y no se escriben por la API (mig 098): el
+front lee vistas y escribe tablas.
 
 ### Operador
 - ✅ Clientes, grupos, transporte (operación y coordinación)
@@ -526,18 +534,31 @@ Features: `clients`, `costs`, `billing`, `attendance_edit`, `salaries`, `dashboa
 - ✅ Todo lo del operador
 - ✅ Calendario de asistencia editable (feature `attendance_edit`): registrar/deshacer faltas,
   marcar recuperos
-- ✅ Costos: gastos fijos/variables/extraordinarios y proveedores (feature `costs`)
+- ✅ Costos: carga de gastos variables y directorio de proveedores (feature `costs`)
+- ❌ Estructura de costos (feature `costs_overview`): indicadores del mes, fondo de contingencia
+  con sus extraordinarios y gastos fijos. Tampoco categorías ni el % del fondo
+  (`expense_settings`). La RLS se lo niega: lee 0 fijos
 - ✅ Facturación y cobranza (feature `billing`): precios/montos/estado en el detalle de cliente
 - ❌ Dashboard financiero, Sueldos, gestión de usuarios (Accesos)
+
+### Contador
+- ✅ Todo lo del admin (faltas, facturación, cobranza, emisión en Biller)
+- ✅ Estructura de costos completa (`costs_overview`): crea y edita fijos y extraordinarios
+- ✅ Sueldos, prestadores y extraordinarios de empleados **en lectura** (`salaries`); editarlos es
+  `salaries_edit` (superadmin). La ficha del empleado abre sin acciones
+- ❌ Dashboard financiero, promociones, categorías y % del fondo, Accesos
 
 ### Superadmin
 - ✅ Acceso irrestricto
 - ✅ Gestión de usuarios (Accesos) — crear/editar/eliminar y resetear contraseña
 - ✅ Parte financiera del Dashboard
-- ✅ Sueldos (sección dentro de Costos)
+- ✅ Sueldos (sección dentro de Costos), categorías de gastos y configuración (`app_settings`)
 
 ### Gestión de usuarios y contraseñas
 - No hay sistema de mailing. Contraseña inicial al crear y al resetear: `Password1234!`.
+- El rol de un usuario nuevo lo fija `admin-users` (en `app_metadata` y explícito en
+  `public.users`). `handle_new_user` lo lee de `raw_app_meta_data`, nunca de `raw_user_meta_data`
+  (la escribe el propio usuario al registrarse), así que un signup nace operador (mig 098).
 - Las operaciones privilegiadas (crear/eliminar usuario, resetear password) pasan por la
   Edge Function `admin-users` (`supabase/functions/admin-users/index.ts`), que verifica que
   el llamador sea superadmin y usa la `service_role`. El frontend la invoca vía

@@ -36,3 +36,34 @@ describe('roleHasAccess — dashboard_v2', () => {
     expect(roleHasAccess('admin', 'clients')).toBe(true)
   })
 })
+
+describe('roleHasAccess — contador y costos por rol', () => {
+  const roles = ['operador', 'admin', 'contador', 'superadmin']
+  const who = feature => roles.filter(role => roleHasAccess(role, feature))
+
+  test('el contador hace todo lo del admin', () => {
+    const adminFeatures = ['clients', 'attendance_edit', 'billing', 'statistics', 'costs']
+    for (const feature of adminFeatures) expect(roleHasAccess('contador', feature)).toBe(true)
+  })
+
+  test('la estructura de costos y los sueldos (en lectura): contador y superadmin', () => {
+    expect(who('costs_overview')).toEqual(['contador', 'superadmin'])
+    expect(who('salaries')).toEqual(['contador', 'superadmin'])
+  })
+
+  test('editar sueldos y la configuración de gastos: sólo superadmin', () => {
+    expect(who('salaries_edit')).toEqual(['superadmin'])
+    expect(who('expense_settings')).toEqual(['superadmin'])
+  })
+
+  test('el admin entra a costos pero no ve su estructura', () => {
+    expect(who('costs')).toEqual(['admin', 'contador', 'superadmin'])
+    expect(roleHasAccess('admin', 'costs_overview')).toBe(false)
+  })
+
+  test('sin dashboard financiero, promociones ni usuarios para el contador', () => {
+    for (const feature of ['dashboard_financials', 'dashboard_v2', 'promotions', 'users']) {
+      expect(who(feature)).toEqual(['superadmin'])
+    }
+  })
+})
