@@ -53,9 +53,12 @@ Criterio ante la duda: Contador del lado permisivo (ve y opera todo lo de Admin 
       true; admin lee 65 variables, 18 proveedores, 0 fijos, 0 sueldos, 676 facturas; contador
       39 fijos, 6 empleados, sin escribir sueldos ni configuración; anon 0 en todo; un signup con
       `role: superadmin` en user_metadata nace operador; nadie escribe por users_view
-- [ ] Release: deploy `admin-users` y `biller` → push del front → aplicar 098 → verificar
-- [ ] Pasar a Martin Presno a Contador
-- [ ] claude.md, memoria y 093 (su pre-chequeo de `handle_new_user` choca con la 098)
+- [x] Release (2026-12-02): `admin-users` v8 y `biller` v20 → push del front (4624350) → 098
+      aplicada → `098_verify.sql` todo en true. En vivo: Camila 65 variables, 18 proveedores, 0 fijos,
+      0 empleados; Martin 39 fijos, 6 empleados, 4 prestadores; anon 0 en todo
+- [x] Pasar a Martin Presno a Contador
+- [x] claude.md y memoria. La 093 queda para rebasar sobre la 098 cuando se aplique (su
+      pre-chequeo de `handle_new_user` va a cortar y su `VALID_ROLES` no tiene contador)
 
 ## Fuera de alcance
 
