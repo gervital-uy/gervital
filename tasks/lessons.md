@@ -138,3 +138,13 @@ fecha que yo quiera").
   buen default (el último día hábil) va como valor inicial, no como candado.
 - Si un candado parece necesario, se propone y lo confirma el usuario antes de
   implementarlo; una fecha rara se avisa, no se bloquea.
+
+## Un servidor de preview viejo muestra un bug ya arreglado
+Después de mergear el fix de la fecha de emisión, el usuario volvió a ver el candado. En
+master y en producción ya no estaba: los dev servers locales (3010, 3011) seguían corriendo
+desde worktrees de ramas anteriores al fix.
+- Regla: ante "sigue pasando" después de un fix mergeado, antes de tocar código fijarse qué
+  está sirviendo lo que mira el usuario: el bundle de producción (`gervital.vercel.app`) y
+  el `cwd` de cada dev server (`lsof -a -p <pid> -d cwd`).
+- Al mergear una rama, el preview que se levantó desde su worktree se reinicia desde master
+  o se apaga.
