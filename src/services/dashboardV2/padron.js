@@ -223,6 +223,9 @@ export function buildPadron({ panel, clients, breakdown, invoices, promotions, b
       invoiceStatus: p.invoice_status || 'pending',
       invoiceNumber: p.invoice_number || null,
       invoiceDate: p.invoice_date || null,
+      // Sólo lo emitido por Biller tiene PDF: una factura marcada a mano desde la
+      // ficha queda facturada sin comprobante en Biller.
+      billerId: invoice.billerId || null,
       invoicedAmount,
       // Las líneas guardadas al emitir; si faltan, lo emitido repartido como hoy.
       invoicedLines: !invoiced ? null

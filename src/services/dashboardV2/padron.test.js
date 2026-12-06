@@ -202,6 +202,16 @@ describe('bloqueos y avisos de facturación', () => {
     })
   })
 
+  test('el id de Biller viaja en la fila: sólo lo emitido por Biller tiene PDF', () => {
+    const invoiced = { payment_status: 'paid', paid_amount: 30000, invoice_status: 'invoiced', invoice_number: 'A-3534', invoice_date: '2026-10-30', invoiced_amount: 30000 }
+    const [biller, manual, pending] = build([['a', invoiced], ['b', invoiced], ['c']], {
+      invoices: [{ clientId: 'a', billerId: 27048935 }, { clientId: 'b' }]
+    })
+    expect(biller).toMatchObject({ invoiceStatus: 'invoiced', billerId: 27048935 })
+    expect(manual).toMatchObject({ invoiceStatus: 'invoiced', billerId: null })
+    expect(pending.billerId).toBeNull()
+  })
+
   test('un cobro con corrección pendiente no se factura hasta corregirlo', () => {
     expect(blockOf({ invoiceStatus: 'pending', documentNumber: '1', correctionPending: true, emitError: 'HTTP 400' }))
       .toMatchObject({ chip: 'corrección pendiente', family: 'record' })

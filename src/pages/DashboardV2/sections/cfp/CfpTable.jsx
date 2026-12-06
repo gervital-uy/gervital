@@ -1,5 +1,8 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { OpenNewWindow } from 'iconoir-react'
 import Card from '../../../../components/ui/Card'
+import { openInvoicePdf } from '../../../../services/biller/billerService'
 import Avatar from '../../ui/Avatar'
 import Chip from '../../ui/Chip'
 import { DASH, formatShortDate, money, plural } from '../../format'
@@ -70,6 +73,46 @@ function PaymentDate({ row, year, month, actions }) {
     )
   }
   return <span className="text-[12px] text-gray-300">{DASH}</span>
+}
+
+// El comprobante emitido abre el PDF de Biller en otra pestaña, como "Ver PDF" en la
+// ficha del cliente.
+function InvoicePdfLink({ row, year, month }) {
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState(null)
+  const text = invoiceDetail(row)
+
+  const open = async e => {
+    e.stopPropagation()
+    setLoading(true)
+    setError(null)
+    try {
+      await openInvoicePdf(row.id, year, month)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={open}
+        disabled={loading}
+        title={text}
+        className="group/pdf flex items-center gap-1.5 max-w-full min-w-0 text-left text-[13px] text-gray-700 hover:text-emerald-700 focus-visible:text-emerald-700 focus:outline-none transition-colors disabled:cursor-wait disabled:text-gray-400"
+      >
+        <span className="truncate group-hover/pdf:underline group-focus-visible/pdf:underline">{text}</span>
+        <OpenNewWindow
+          aria-hidden="true"
+          className={`w-3.5 h-3.5 shrink-0 transition-opacity ${loading ? 'opacity-100 animate-pulse' : 'opacity-0 group-hover/pdf:opacity-100 group-focus-visible/pdf:opacity-100'}`}
+        />
+      </button>
+      {error && <span className="block text-[10px] font-medium text-rose-600" title={error}>no se pudo abrir el PDF</span>}
+    </>
+  )
 }
 
 // Facturación: emitir lo cobrado y listo; lo demás dice por qué no (y dónde se
@@ -255,7 +298,9 @@ export default function CfpTable({ domain, rows, year, month, actions }) {
                       </>
                     ) : (
                       <>
-                        <span className="block truncate text-[13px] text-gray-700" title={invoiceDetail(r)}>{invoiceDetail(r)}</span>
+                        {r.invoiceStatus === 'invoiced' && r.billerId
+                          ? <InvoicePdfLink row={r} year={year} month={month} />
+                          : <span className="block truncate text-[13px] text-gray-700" title={invoiceDetail(r)}>{invoiceDetail(r)}</span>}
                         {benefit && (
                           <span className="flex items-center gap-1.5 mt-0.5 min-w-0">
                             <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: benefit.color }} />

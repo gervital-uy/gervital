@@ -36,6 +36,13 @@ export async function getInvoicePdf(clientId, year, month) {
   return invokeBiller({ action: 'get_invoice_pdf', clientId, year, month })
 }
 
+/** Open the comprobante PDF of an emitted invoice in a new tab */
+export async function openInvoicePdf(clientId, year, month) {
+  const { pdf } = await getInvoicePdf(clientId, year, month)
+  const bytes = Uint8Array.from(atob(pdf), c => c.charCodeAt(0))
+  window.open(URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })), '_blank')
+}
+
 /**
  * Pre-register / sync a client as a Biller receptor.
  * @param {boolean} [force] - Re-sync even if already linked (e.g. after editing fiscal data)

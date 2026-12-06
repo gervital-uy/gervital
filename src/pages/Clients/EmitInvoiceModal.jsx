@@ -6,7 +6,7 @@ import Button from '../../components/ui/Button'
 import Input, { Textarea } from '../../components/ui/Input'
 import { lastBusinessDayOfMonth } from '../../utils/date'
 import { buildTransportConcepto } from '../../services/transport/transportConstants'
-import { emitInvoice, checkDgiStatus, voidInvoice, getInvoicePdf, calculateMonthBilling } from '../../services/api'
+import { emitInvoice, checkDgiStatus, voidInvoice, openInvoicePdf, calculateMonthBilling } from '../../services/api'
 import { prorateInvoiceLines } from '../../services/invoices/invoiceAmounts'
 import { formatDocumentNumber } from '../../services/clients/medicalConstants'
 
@@ -129,10 +129,7 @@ export default function EmitInvoiceModal({
   const handlePdf = async () => {
     setPdfLoading(true)
     try {
-      const { pdf } = await getInvoicePdf(client.id, year, month)
-      const bytes = Uint8Array.from(atob(pdf), c => c.charCodeAt(0))
-      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }))
-      window.open(url, '_blank')
+      await openInvoicePdf(client.id, year, month)
     } catch (e) {
       window.alert(`No se pudo obtener el PDF: ${e.message}`)
     } finally {

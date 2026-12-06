@@ -131,7 +131,8 @@ export {
   syncClientToBiller,
   checkDgiStatus,
   voidInvoice,
-  getInvoicePdf
+  getInvoicePdf,
+  openInvoicePdf
 } from './biller/billerService'
 
 // ============================================

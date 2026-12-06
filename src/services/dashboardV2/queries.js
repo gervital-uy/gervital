@@ -8,7 +8,7 @@ import { buildPadron, monthEvents, needsProration } from './padron'
 // agrega funciones, vistas ni tablas. month es 0-indexed.
 
 const CLIENT_FIELDS = 'id, firstName, lastName, avatarUrl, documentNumber, email, address, plan, transferResponsible, startDate, deactivationDate, inactivityPeriods'
-const INVOICE_FIELDS = 'clientId, discountPercent, emitError, dgiStatus, correctionPending, isAmountOverridden, paymentNotes, attendanceChargeableGross, transportChargeableGross'
+const INVOICE_FIELDS = 'clientId, discountPercent, billerId, emitError, dgiStatus, correctionPending, isAmountOverridden, paymentNotes, attendanceChargeableGross, transportChargeableGross'
 
 export const unwrap = ({ data, error }) => {
   if (error) throw new Error(error.message)
