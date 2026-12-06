@@ -71,6 +71,10 @@ export async function getClientInvoices(clientId) {
     billerNumero: inv.billerNumero,
     dgiStatus: inv.dgiStatus,
     dgiCheckedAt: inv.dgiCheckedAt,
+    // A quién se emitió (mig 099): 101 e-Ticket, 111 e-Factura. null en lo anterior.
+    cfeType: inv.cfeType ?? null,
+    receptorDocument: inv.receptorDocument || null,
+    receptorName: inv.receptorName || null,
     emitError: inv.emitError,
     paymentStatus: inv.paymentStatus,
     paidAt: inv.paidAt,

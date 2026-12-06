@@ -13,6 +13,8 @@ import { formatDocumentNumber } from '../../services/clients/medicalConstants'
 const SCHEDULE_LABEL = { morning: 'Mañana', afternoon: 'Tarde', full_day: 'Día completo' }
 const DOC_TYPE_LABEL = { ci: 'CI', rut: 'RUT', dni: 'DNI', pasaporte: 'Pasaporte', otro: 'Doc' }
 
+const CFE_LABEL = { 101: 'e-Ticket', 111: 'e-Factura' }
+
 const DGI_LABEL = { accepted: 'Aceptado', rejected: 'Rechazado', pending_dgi: 'Pendiente' }
 const DGI_COLOR = { accepted: 'text-green-700', rejected: 'text-red-700', pending_dgi: 'text-amber-700' }
 
@@ -148,26 +150,35 @@ export default function EmitInvoiceModal({
   if (!client) return null
 
   const fullName = `${client.firstName || ''} ${client.lastName || ''}`.trim()
-  const docLabel = client.documentNumber
+  const personDoc = client.documentNumber
     ? `${DOC_TYPE_LABEL[client.documentType] ?? 'Doc'} ${formatDocumentNumber(client.documentNumber, client.documentType)}`
     : 'Sin documento'
+  // Receptor: lo emitido dice a quién salió (lo anterior a la mig 099 no lo guarda y
+  // fue todo e-Ticket a la persona); lo que falta emitir sale de "Facturar con RUT".
+  const rut = client.billingRut?.billWithRut ? client.billingRut : null
+  const cfeType = isInvoiced ? (invoice.cfeType ?? 101) : (rut ? 111 : 101)
+  const receptorName = isInvoiced ? (invoice.receptorName || fullName) : (rut ? rut.razonSocial : fullName)
+  const receptorDoc = cfeType === 111
+    ? `RUT ${isInvoiced ? invoice.receptorDocument : rut.rut}`
+    : personDoc
+  const cfeLabel = CFE_LABEL[cfeType]
 
   return (
     <Modal
       isOpen={isOpen}
       onClose={() => { if (!emitting && !voiding) onClose() }}
-      title={isInvoiced ? 'Factura emitida' : 'Emitir e-Ticket'}
+      title={isInvoiced ? (cfeType === 111 ? 'e-Factura emitida' : 'e-Ticket emitido') : `Emitir ${cfeLabel}`}
       size="lg"
     >
       {/* Datos del receptor (siempre, locked) */}
       <div className="grid grid-cols-2 gap-3 mb-4">
         <div>
-          <div className="text-xs text-gray-500">Nombre</div>
-          <div className="text-sm font-medium text-gray-900">{fullName || '—'}</div>
+          <div className="text-xs text-gray-500">{cfeType === 111 ? 'Razón social' : 'Nombre'}</div>
+          <div className="text-sm font-medium text-gray-900">{receptorName || '—'}</div>
         </div>
         <div>
           <div className="text-xs text-gray-500">Documento</div>
-          <div className="text-sm font-medium text-gray-900">{docLabel}</div>
+          <div className="text-sm font-medium text-gray-900">{receptorDoc}</div>
         </div>
       </div>
 
@@ -241,7 +252,7 @@ export default function EmitInvoiceModal({
             <span className="text-sm font-semibold text-gray-900">Total: {formatCurrency(total)}</span>
             <div className="flex gap-2">
               <Button variant="secondary" onClick={onClose} disabled={emitting}>Cancelar</Button>
-              <Button onClick={handleEmit} loading={emitting} disabled={!canEmit}>Emitir e-Ticket</Button>
+              <Button onClick={handleEmit} loading={emitting} disabled={!canEmit}>Emitir {cfeLabel}</Button>
             </div>
           </div>
 

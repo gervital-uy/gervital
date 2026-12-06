@@ -1,6 +1,6 @@
 // comprobante_test.ts
 import { assertEquals, assert } from 'jsr:@std/assert@1'
-import { buildComprobante, buildTransportConcepto, TIPO_ETICKET } from './comprobante.ts'
+import { buildComprobante, buildTransportConcepto, TIPO_ETICKET, TIPO_EFACTURA } from './comprobante.ts'
 
 const baseClient = {
   id: 'c1', first_name: 'Ana', last_name: 'Pérez',
@@ -87,4 +87,45 @@ Deno.test('override de monto de transporte', () => {
   assertEquals(c.items[1].concepto, 'Traslados')
   assertEquals(c.items[1].precio, 2000)
   assertEquals(c.items[1].indicador_facturacion, 2)
+})
+
+const billingRut = {
+  rut: '214987440015', razon_social: 'Arcos Plateados SRL', direccion: 'AMEZAGA 2100',
+  ciudad: 'LAS PIEDRAS', departamento: 'CANELONES', email: null,
+}
+
+Deno.test('con RUT: e-Factura a la empresa, mismos ítems y numero_interno', () => {
+  const eTicket = buildComprobante({ client: baseClient, plan, billing: billingNoTransport, year: 2026, month: 5 })
+  const c = buildComprobante({ client: baseClient, billingRut, plan, billing: billingNoTransport, year: 2026, month: 5 })
+  assertEquals(c.tipo_comprobante, TIPO_EFACTURA)
+  assertEquals(c.cliente.tipo_documento, 2)
+  assertEquals(c.cliente.documento, '214987440015')
+  assertEquals(c.cliente.razon_social, 'Arcos Plateados SRL')
+  assertEquals(c.cliente.nombre_fantasia, undefined)
+  assertEquals(c.cliente.sucursal.direccion, 'AMEZAGA 2100')
+  assertEquals(c.cliente.sucursal.ciudad, 'LAS PIEDRAS')
+  assertEquals(c.cliente.sucursal.departamento, 'CANELONES')
+  assertEquals(c.items, eTicket.items)
+  assertEquals(c.numero_interno, eTicket.numero_interno)
+})
+
+Deno.test('con RUT: sin correo de empresa va al del cliente', () => {
+  const c = buildComprobante({ client: baseClient, billingRut, plan, billing: billingNoTransport, year: 2026, month: 5 })
+  assertEquals(c.cliente.sucursal.emails, ['ana@example.com'])
+  assertEquals(c.emails_notificacion, ['ana@example.com'])
+})
+
+Deno.test('con RUT: el correo de la empresa reemplaza al del cliente', () => {
+  const c = buildComprobante({ client: baseClient, billingRut: { ...billingRut, email: 'admin@arcos.com.uy' }, plan, billing: billingNoTransport, year: 2026, month: 5 })
+  assertEquals(c.cliente.sucursal.emails, ['admin@arcos.com.uy'])
+  assertEquals(c.cliente.sucursal.sustituir_emails, true)
+  assertEquals(c.emails_notificacion, ['admin@arcos.com.uy'])
+})
+
+Deno.test('sin RUT: e-Ticket como siempre, sin razon_social ni sustituir_emails', () => {
+  const c = buildComprobante({ client: baseClient, billingRut: null, plan, billing: billingNoTransport, year: 2026, month: 5 })
+  assertEquals(c.tipo_comprobante, TIPO_ETICKET)
+  assertEquals(c.cliente.razon_social, undefined)
+  assertEquals(c.cliente.sucursal.sustituir_emails, undefined)
+  assertEquals(c.cliente.nombre_fantasia, 'Ana Pérez')
 })

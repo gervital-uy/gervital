@@ -10,10 +10,10 @@ export const MARITAL_STATUS_OPTIONS = [
 ]
 
 // `shortLabel` es el rótulo de la ficha ("Cédula"); `label` desambigua en el
-// formulario de alta, donde conviven los cinco tipos.
+// formulario de alta, donde conviven los cuatro tipos. El RUT no es un documento de la
+// persona: se carga en la pestaña Facturación de la ficha (e-Factura a una empresa).
 export const DOCUMENT_TYPE_OPTIONS = [
   { value: 'ci', label: 'Cédula (CI)', shortLabel: 'Cédula' },
-  { value: 'rut', label: 'RUT', shortLabel: 'RUT' },
   { value: 'dni', label: 'DNI', shortLabel: 'DNI' },
   { value: 'pasaporte', label: 'Pasaporte', shortLabel: 'Pasaporte' },
   { value: 'otro', label: 'Otro', shortLabel: 'Documento' }

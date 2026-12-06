@@ -1,4 +1,5 @@
 import { supabase } from '../supabase/client'
+import { toBillingRut } from '../billing/billingRutService'
 
 // Invoke the biller edge function, surfacing the server error message. The thrown
 // Error carries `detail` (Biller's raw response body, when the edge function got one)
@@ -52,6 +53,31 @@ export async function syncClientToBiller(clientId, force = false) {
   // Biller respondió 2xx pero sin el id del receptor: el cliente no quedó vinculado
   if (!data?.billerClientId) throw new Error('Biller no devolvió el id del cliente')
   return data
+}
+
+/**
+ * Verify a RUT against DGI (through Biller) without saving it. Resolves to the
+ * company's legal name and fiscal address, which go on the e-Factura as-is.
+ */
+export async function lookupRut(rut) {
+  const { entity } = await invokeBiller({ action: 'rut_lookup', rut })
+  return {
+    rut: entity.rut,
+    razonSocial: entity.razon_social,
+    direccion: entity.direccion,
+    ciudad: entity.ciudad,
+    departamento: entity.departamento
+  }
+}
+
+/**
+ * Save a client's RUT billing data and the "Facturar con RUT" flag. The edge function
+ * re-verifies the RUT in DGI before saving (turning the flag off does not need DGI).
+ * @param {{ rut: string, email: string|null, billWithRut: boolean }} data
+ */
+export async function saveBillingRut(clientId, { rut, email, billWithRut }) {
+  const { billingRut } = await invokeBiller({ action: 'rut_save', clientId, rut, email, billWithRut })
+  return toBillingRut(billingRut)
 }
 
 /** Poll DGI acceptance status for an emitted invoice */

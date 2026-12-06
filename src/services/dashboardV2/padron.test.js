@@ -234,6 +234,21 @@ describe('bloqueos y avisos de facturación', () => {
     expect(r).toMatchObject({ block: null, canEmit: true, invoiceBucket: 'pending' })
     expect(invoicingTotals([r])).toMatchObject({ ready: 1, withWarnings: 1, blockedRecord: 0 })
   })
+
+  test('con RUT el receptor es la empresa: sin CI se emite igual', () => {
+    const rut = { client_id: 'a', rut: '214987440015', razon_social: 'Arcos Plateados SRL', direccion: 'AMEZAGA 2100', email: null }
+    const [r] = build([['a', { payment_status: 'paid', paid_amount: 30000 }, { documentNumber: null }]], { billingRuts: [rut] })
+    expect(r).toMatchObject({ billingRut: { rut: '214987440015', razonSocial: 'Arcos Plateados SRL' }, block: null, canEmit: true })
+    // Correo: el del cliente si la empresa no tiene uno propio. Dirección: la fiscal.
+    expect(r).toMatchObject({ email: 'ana@gmail.com', street: 'AMEZAGA 2100' })
+    const [withEmail] = build([['a']], { billingRuts: [{ ...rut, email: 'admin@arcos.com.uy' }] })
+    expect(withEmail.email).toBe('admin@arcos.com.uy')
+  })
+
+  test('sin RUT: la persona, como siempre', () => {
+    const [r] = build([['a']], { billingRuts: [] })
+    expect(r).toMatchObject({ billingRut: null, email: 'ana@gmail.com', street: 'Av. Italia 2345' })
+  })
 })
 
 describe('totales', () => {

@@ -1,6 +1,7 @@
 // index.ts
 import { createClient } from 'jsr:@supabase/supabase-js@2'
 import { buildComprobante, buildClienteCrearPayload } from './lib/comprobante.ts'
+import { isValidRut, normalizeRut, parseDatosEntidad, type RutEntity } from './lib/rut.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -39,6 +40,32 @@ function addrDireccion(client: any): string {
   const doorbell = (row?.doorbell ?? '').trim()
   if (!street) return ''
   return doorbell ? `${street} - Timbre ${doorbell}` : street
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i
+
+// Verifica un RUT: dígito verificador y, si da, DGI vía Biller. Devuelve la razón
+// social y el domicilio fiscal que van en la e-Factura; nadie los tipea.
+type RutLookup = { status: number; entity?: RutEntity; error?: string; detail?: string }
+
+async function lookupRut(rawRut: unknown): Promise<RutLookup> {
+  const rut = normalizeRut(rawRut)
+  if (!isValidRut(rut)) {
+    return { status: 422, error: 'RUT inválido: son 12 dígitos y el último es el verificador' }
+  }
+  const resp = await fetch(`${BILLER_BASE_URL}/dgi/empresas/datos-entidad?rut=${rut}`, { headers: billerHeaders() })
+  const raw = await resp.text()
+  if (resp.status >= 500) return { status: 502, error: `DGI no respondió (HTTP ${resp.status}). Probá de nuevo en un rato`, detail: raw.slice(0, 300) }
+  // 401/403/429: problema de la cuenta o del límite de Biller, no del RUT.
+  if ([401, 403, 429].includes(resp.status)) return { status: 502, error: `Biller no pudo consultar DGI (HTTP ${resp.status})`, detail: raw.slice(0, 300) }
+  let body: unknown = null
+  try { body = JSON.parse(raw) } catch { /* sin cuerpo JSON */ }
+  const entity = resp.ok ? parseDatosEntidad(rut, body) : null
+  if (!entity) return { status: 422, error: 'DGI no tiene registrado ese RUT', detail: raw.slice(0, 300) }
+  if (!entity.direccion || !entity.ciudad || !entity.departamento) {
+    return { status: 422, error: 'DGI no tiene el domicilio fiscal completo de ese RUT: la e-Factura lo necesita', detail: raw.slice(0, 300) }
+  }
+  return { status: 200, entity }
 }
 
 // Resuelve la versión de plan vigente para el mes (misma lógica que calculate_month_billing).
@@ -82,7 +109,14 @@ Deno.serve(async (req) => {
         .select('id, first_name, last_name, email, document_type, document_number, client_addresses(street, doorbell)')
         .eq('id', clientId).single()
       if (!client) return json({ error: 'Cliente no encontrado' }, 404)
-      if (!client.document_number) return json({ error: 'El cliente no tiene documento cargado' }, 422)
+
+      // Con "Facturar con RUT" el receptor es la empresa (e-Factura). Si la lectura falla
+      // no se emite: saldría un e-Ticket a la persona en lugar de la e-Factura.
+      const { data: billingRut, error: rutErr } = await admin.from('client_billing_rut')
+        .select('rut, razon_social, direccion, ciudad, departamento, email')
+        .eq('client_id', clientId).eq('bill_with_rut', true).maybeSingle()
+      if (rutErr) return json({ error: 'No se pudieron leer los datos de facturación con RUT', detail: rutErr.message }, 500)
+      if (!billingRut && !client.document_number) return json({ error: 'El cliente no tiene documento cargado' }, 422)
 
       const { data: existing } = await admin.from('monthly_invoices')
         .select('biller_id, payment_status, paid_amount, promo_id').eq('client_id', clientId).eq('year', year).eq('month', month).maybeSingle()
@@ -134,6 +168,7 @@ Deno.serve(async (req) => {
 
       const comprobante = buildComprobante({
         client: { ...client, street: addrDireccion(client) || null },
+        billingRut,
         plan: { frequency: plan.frequency, schedule: plan.schedule, distance_range: plan.distance_range },
         billing: {
           hasTransport: billing.hasTransport,
@@ -182,6 +217,10 @@ Deno.serve(async (req) => {
         p_trans_rate_gross: Number(billing.transportMonthlyRateGross) || 0,
         p_trans_charge_net: transNet,
         p_trans_charge_gross: transGross,
+        // A quién se emitió: si después cambia el checkbox, la factura sigue diciendo la verdad.
+        p_cfe_type: comprobante.tipo_comprobante,
+        p_receptor_document: comprobante.cliente.documento,
+        p_receptor_name: billingRut ? billingRut.razon_social : `${client.first_name} ${client.last_name}`.trim(),
       })
       // Biller ya emitió: si no se pudo guardar, el mes no puede volver a figurar como
       // listo para emitir. Queda el comprobante en emit_error para resolverlo a mano.
@@ -224,6 +263,49 @@ Deno.serve(async (req) => {
       try { parsedClient = JSON.parse(raw) } catch { parsedClient = {} }
       await admin.rpc('set_client_biller_sync', { p_client_id: clientId, p_biller_client_id: parsedClient.cliente ?? null, p_biller_branch_id: parsedClient.sucursal ?? null, p_error: null })
       return json({ ok: true, billerClientId: parsedClient.cliente, billerBranchId: parsedClient.sucursal })
+    }
+
+    if (action === 'rut_lookup') {
+      if (!isBilling) return json({ error: 'No autorizado' }, 403)
+      const found = await lookupRut(body.rut)
+      if (!found.entity) return json({ error: found.error, detail: found.detail }, found.status)
+      return json({ ok: true, entity: found.entity })
+    }
+
+    // Datos de facturación con RUT. Se escriben sólo acá (la tabla no tiene escritura
+    // por la API): todo RUT guardado pasó por DGI, y "Facturar con RUT" sólo se prende
+    // sobre datos verificados.
+    if (action === 'rut_save') {
+      if (!isBilling) return json({ error: 'No autorizado' }, 403)
+      const { clientId } = body
+      const rut = normalizeRut(body.rut)
+      const billWithRut = body.billWithRut === true
+      const email = String(body.email ?? '').trim() || null
+      if (email && !EMAIL.test(email)) return json({ error: 'El correo para facturas no es válido' }, 422)
+
+      const { data: client } = await admin.from('clients').select('id').eq('id', clientId).maybeSingle()
+      if (!client) return json({ error: 'Cliente no encontrado' }, 404)
+      const { data: current, error: curErr } = await admin.from('client_billing_rut')
+        .select('rut').eq('client_id', clientId).maybeSingle()
+      if (curErr) return json({ error: curErr.message }, 500)
+
+      // Apagar el checkbox de un RUT ya guardado no depende de que DGI responda.
+      if (current?.rut === rut && !billWithRut) {
+        const { data: row, error } = await admin.from('client_billing_rut')
+          .update({ email, bill_with_rut: false, updated_at: new Date().toISOString() })
+          .eq('client_id', clientId).select().single()
+        if (error) return json({ error: error.message }, 500)
+        return json({ ok: true, billingRut: row })
+      }
+
+      const found = await lookupRut(rut)
+      if (!found.entity) return json({ error: found.error, detail: found.detail }, found.status)
+      const now = new Date().toISOString()
+      const { data: row, error } = await admin.from('client_billing_rut').upsert({
+        client_id: clientId, ...found.entity, email, bill_with_rut: billWithRut, dgi_verified_at: now, updated_at: now,
+      }).select().single()
+      if (error) return json({ error: error.message }, 500)
+      return json({ ok: true, billingRut: row })
     }
 
     if (action === 'check_dgi_status') {

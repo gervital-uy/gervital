@@ -48,6 +48,8 @@ import { useAuth, roleHasAccess } from '../../context/AuthContext'
 import { useReasonLabels } from '../../hooks/useReasonLabels'
 import AbsenceChargeableChoice from './AbsenceChargeableChoice'
 import EmitInvoiceModal from './EmitInvoiceModal'
+import ClientBillingTab from './ClientBillingTab'
+import { getClientBillingRut } from '../../services/billing/billingRutService'
 import ApplyDiscountModal from './ApplyDiscountModal'
 import PrepaidPromoModal from './PrepaidPromoModal'
 import BenefitReasonModal from './BenefitReasonModal'
@@ -209,7 +211,7 @@ export default function ClientDetail() {
     if (!silent) setLoading(true)
     try {
       // Advance past scheduled days and ensure future months exist (parallel with data fetching)
-      const [clientData, attendanceData, invoicesData, pricing, transportPricing, recoveryData, planVersions, testData, followupData, promoData] = await Promise.all([
+      const [clientData, attendanceData, invoicesData, pricing, transportPricing, recoveryData, planVersions, testData, followupData, promoData, billingRut] = await Promise.all([
         getClientById(id),
         getClientAttendance(id),
         getClientInvoices(id),
@@ -221,7 +223,9 @@ export default function ClientDetail() {
         getClientFollowups(id),
         // Informativa: el operador no lee promotions (RLS), y sin promos el
         // calendario se muestra igual.
-        getClientPromotions(id).catch(() => [])
+        getClientPromotions(id).catch(() => []),
+        // Facturar con RUT (mig 099): lo lee el admin+; para el resto, null.
+        getClientBillingRut(id).catch(() => null)
       ])
       // Run setup functions (non-blocking, best-effort). Los clientes no facturables
       // (beneficencia / a prueba) nunca materializan facturas: skip ensureClientMonths.
@@ -236,7 +240,7 @@ export default function ClientDetail() {
         })
       }
 
-      setClient({ ...clientData, planVersions })
+      setClient({ ...clientData, planVersions, billingRut })
       setRecoveryCredits(recoveryData)
       setAttendance(attendanceData)
       setInvoices(invoicesData)
@@ -262,7 +266,7 @@ export default function ClientDetail() {
         getClientById(id),
         getRecoveryCredits(id)
       ])
-      setClient(prev => ({ ...clientData, planVersions: prev?.planVersions }))
+      setClient(prev => ({ ...clientData, planVersions: prev?.planVersions, billingRut: prev?.billingRut }))
       setRecoveryCredits(recoveryData)
     } catch (error) {
       console.error('Error actualizando días de recupero:', error)
@@ -274,7 +278,7 @@ export default function ClientDetail() {
     setDeactivating(true)
     try {
       const updated = await deactivateClient(id, { reason, notes, userId: user.id, deactivationDate })
-      setClient(prev => ({ ...updated, planVersions: prev?.planVersions }))
+      setClient(prev => ({ ...updated, planVersions: prev?.planVersions, billingRut: prev?.billingRut }))
       setDeactivateModal(false)
     } catch (error) {
       console.error('Error dando de baja al cliente:', error)
@@ -288,7 +292,7 @@ export default function ClientDetail() {
     try {
       const updated = await reactivateClient(id, { reactivationDate, plan })
       const versions = await getClientPlanVersions(id).catch(() => null)
-      setClient(prev => ({ ...updated, planVersions: versions ?? prev?.planVersions }))
+      setClient(prev => ({ ...updated, planVersions: versions ?? prev?.planVersions, billingRut: prev?.billingRut }))
       setReactivateModal(false)
     } catch (error) {
       console.error('Error reintegrando cliente:', error)
@@ -331,7 +335,11 @@ export default function ClientDetail() {
     { id: 'contact', label: 'Contacto y Dirección' },
     { id: 'medical', label: 'Información Médica' },
     { id: 'followups', label: 'Seguimiento' },
-    { id: 'tests', label: 'Tests' }
+    { id: 'tests', label: 'Tests' },
+    // A quién se factura (e-Ticket a la persona o e-Factura a una empresa con RUT)
+    ...(client && !client.isNonBillable && roleHasAccess(user?.role, 'billing')
+      ? [{ id: 'billing', label: 'Facturación' }]
+      : [])
   ]
 
   if (loading) {
@@ -694,6 +702,13 @@ export default function ClientDetail() {
                 <p className="font-medium text-gray-900">{client.livesWith || '-'}</p>
               </div>
             </div>
+          )}
+          {activeTab === 'billing' && (
+            <ClientBillingTab
+              client={client}
+              billingRut={client.billingRut}
+              onChange={billingRut => setClient(prev => ({ ...prev, billingRut }))}
+            />
           )}
           {activeTab === 'contact' && (
             <div className="space-y-6">

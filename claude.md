@@ -344,6 +344,28 @@ el tramo entero (admin+, `discountRunAround` en `discountRange.js`, misma regla 
 dashboard) y `set_promo_reason` en la promo (superadmin). No mueve plata, así que
 funciona con meses cobrados o facturados; `invoices_view` expone `discountReason` (mig 096).
 
+### Facturar con RUT (migración 099)
+
+Por defecto la factura es un **e-Ticket (CFE 101)** a la persona, por su cédula. A algunos
+clientes se les factura a una empresa: **e-Factura (CFE 111)** al RUT, con el mismo concepto
+y los mismos montos. Se carga en la pestaña **Facturación** de la ficha (feature `billing`).
+
+- `client_billing_rut` (1:1 con `clients`): RUT, razón social y domicilio fiscal **tal como
+  los devuelve DGI** (nadie los tipea), correo opcional que **reemplaza** al del cliente, y
+  `bill_with_rut` (el checkbox "Facturar con RUT"). Lee el admin+; **no se escribe por la
+  API**: sólo la edge function `biller` (`rut_save`), que valida el dígito verificador y
+  consulta DGI vía Biller (`GET /dgi/empresas/datos-entidad?rut=`) antes de guardar. Toda
+  fila está verificada, así que el checkbox nunca se prende sobre datos inválidos.
+- `emit_invoice` elige el receptor: con `bill_with_rut`, e-Factura a la empresa (sin CI
+  requerida); si no, e-Ticket a la persona. El receptor viaja dentro del comprobante: en
+  Biller queda un contacto por la empresa, que no se administra.
+- `monthly_invoices.cfe_type` / `receptor_document` / `receptor_name`: a quién se emitió cada
+  comprobante (lo guarda `mark_invoice_emitted`). `NULL` = emitido antes de la 099, e-Ticket.
+- Las facturas ya emitidas no cambian: para pasar un mes a RUT, anular y re-emitir.
+- El RUT no es un tipo de documento de la persona: no está en el selector del alta.
+- Dígito verificador del RUT: `src/services/billing/rut.js`, espejo en
+  `supabase/functions/biller/lib/rut.ts`.
+
 ### Flujo de Facturación
 
 ```

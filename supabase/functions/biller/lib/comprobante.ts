@@ -1,5 +1,6 @@
 // comprobante.ts
 export const TIPO_ETICKET = 101
+export const TIPO_EFACTURA = 111
 export const IVA_BASICA = 3   // 22% — asistencia
 export const IVA_MINIMA = 2   // 10% — transporte
 
@@ -23,6 +24,10 @@ export interface BillerClient {
   id: string; first_name: string; last_name: string; email: string | null
   document_type: string; document_number: string | null; street?: string | null
 }
+// Datos de facturación con RUT (tabla client_billing_rut), verificados en DGI.
+export interface BillingRut {
+  rut: string; razon_social: string; direccion: string; ciudad: string; departamento: string; email: string | null
+}
 export interface PlanInfo { frequency: number; schedule: string; distance_range: string | null }
 export interface Billing { hasTransport: boolean; attendanceChargeableGross: number; transportChargeableGross: number; totalChargeableGross: number }
 
@@ -40,6 +45,31 @@ export interface Overrides {
 // Todos los clientes son de Montevideo (ciudad y departamento fijos).
 const CIUDAD = 'Montevideo'
 const DEPARTAMENTO = 'Montevideo'
+
+// Receptor del comprobante: con RUT es la empresa y el comprobante es e-Factura
+// (razón social y domicilio fiscal de DGI); si no, la persona con e-Ticket. El correo
+// de la empresa, si está, reemplaza al del cliente, también en el contacto de Biller.
+export function buildReceptor(client: BillerClient, billingRut?: BillingRut | null): { tipo: number; cliente: ClientePayload } {
+  if (!billingRut) return { tipo: TIPO_ETICKET, cliente: buildClientePayload(client) }
+  const email = billingRut.email || client.email
+  return {
+    tipo: TIPO_EFACTURA,
+    cliente: {
+      tipo_documento: DOC_TYPE_MAP.rut,
+      documento: billingRut.rut,
+      razon_social: billingRut.razon_social.slice(0, 70),
+      pais: 'UY',
+      sucursal: {
+        direccion: billingRut.direccion.slice(0, 70),
+        ciudad: billingRut.ciudad.slice(0, 30),
+        departamento: billingRut.departamento.slice(0, 30),
+        pais: 'UY',
+        emails: email ? [email] : [],
+        sustituir_emails: true,
+      },
+    },
+  }
+}
 
 // Receptor embebido en `comprobantes/crear`: la dirección/ciudad/depto/emails van
 // ANIDADOS bajo `cliente.sucursal` (así lo espera ese endpoint).
@@ -102,12 +132,15 @@ export interface ClienteSucursal {
   departamento: string
   pais: string
   emails: string[]
+  sustituir_emails?: boolean
 }
 
+// nombre_fantasia es el nombre de una persona (CI); razon_social, el de una empresa (RUT).
 export interface ClientePayload {
   tipo_documento: number
   documento: string
-  nombre_fantasia: string
+  nombre_fantasia?: string
+  razon_social?: string
   pais: string
   sucursal: ClienteSucursal
 }
@@ -128,8 +161,8 @@ export interface Comprobante {
 }
 
 export function buildComprobante(
-  { client, plan, billing, year, month, emisorSucursal, overrides }:
-  { client: BillerClient; plan: PlanInfo; billing: Billing; year: number; month: number; emisorSucursal?: number; overrides?: Overrides }
+  { client, billingRut, plan, billing, year, month, emisorSucursal, overrides }:
+  { client: BillerClient; billingRut?: BillingRut | null; plan: PlanInfo; billing: Billing; year: number; month: number; emisorSucursal?: number; overrides?: Overrides }
 ): Comprobante {
   const o = overrides ?? {}
 
@@ -154,9 +187,9 @@ export function buildComprobante(
     })
   }
 
-  const cliente = buildClientePayload(client)
+  const { tipo, cliente } = buildReceptor(client, billingRut)
   const comprobante: Comprobante = {
-    tipo_comprobante: TIPO_ETICKET,
+    tipo_comprobante: tipo,
     forma_pago: 1,
     moneda: 'UYU',
     montos_brutos: true,

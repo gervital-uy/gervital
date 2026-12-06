@@ -72,8 +72,15 @@ export default function InvoiceSheet({ row, monthLabel, invoiceDate, busy, onCan
         <InvoiceDateField value={date} defaultDate={invoiceDate} monthLabel={monthLabel} onChange={setDate} disabled={busy} />
 
         <div className={`${BOX} flex flex-col gap-1`}>
-          <p className={CAPTION}>Datos del receptor</p>
-          <ReceiverField label="Documento" value={row.documentNumber} missing="falta la CI" />
+          <p className={CAPTION}>Datos del receptor{row.billingRut ? ' · e-Factura' : ''}</p>
+          {row.billingRut ? (
+            <>
+              <ReceiverField label="Razón social" value={row.billingRut.razonSocial} />
+              <ReceiverField label="RUT" value={row.billingRut.rut} />
+            </>
+          ) : (
+            <ReceiverField label="Documento" value={row.documentNumber} missing="falta la CI" />
+          )}
           <ReceiverField label="Correo" value={row.email} missing="sin correo" tone={emailBad ? 'text-amber-700 font-medium' : null} />
           <ReceiverField label="Dirección" value={row.street} missing="sin dirección" />
           {row.warnings.length > 0 && (

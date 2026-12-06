@@ -91,7 +91,8 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i
 // la emisión: son avisos (receiverWarnings).
 export function blockOf(row) {
   if (row.invoiceStatus === 'invoiced') return null
-  if (!row.documentNumber) {
+  // Con RUT el receptor es la empresa (verificada en DGI): la cédula no hace falta.
+  if (!row.billingRut && !row.documentNumber) {
     return { chip: 'falta CI', family: 'record', detail: 'Falta la cédula en la ficha del cliente: Biller no emite sin documento' }
   }
   if (row.correctionPending) {
@@ -176,8 +177,9 @@ function derive(row, pastDue) {
 
 const byKey = (list, key) => new Map((list || []).map(item => [item[key], item]))
 
-export function buildPadron({ panel, clients, breakdown, invoices, promotions, billing = {} }, { year, month, today }) {
+export function buildPadron({ panel, clients, breakdown, invoices, promotions, billingRuts, billing = {} }, { year, month, today }) {
   const clientById = byKey(clients, 'id')
+  const rutById = byKey(billingRuts, 'client_id')
   const planById = byKey(breakdown, 'clientId')
   const invoiceById = byKey(invoices, 'clientId')
   const promoById = byKey(promotions, 'id')
@@ -188,6 +190,7 @@ export function buildPadron({ panel, clients, breakdown, invoices, promotions, b
     const plan = planById.get(p.client_id) || {}
     const invoice = invoiceById.get(p.client_id) || {}
     const promo = p.promo_id ? promoById.get(p.promo_id) : null
+    const rut = rutById.get(p.client_id)
     const attendanceGross = num(p.attendance_gross)
     const transportGross = num(p.transport_gross)
     const events = monthEvents(client, year, month)
@@ -204,8 +207,11 @@ export function buildPadron({ panel, clients, breakdown, invoices, promotions, b
       lastName: client.lastName || '',
       avatarUrl: client.avatarUrl || null,
       documentNumber: client.documentNumber || null,
-      email: client.email || null,
-      street: client.address?.street || null,
+      // Receptor de la factura: con "Facturar con RUT", la empresa (e-Factura) con su
+      // correo si tiene uno propio y su domicilio fiscal; si no, la persona.
+      billingRut: rut ? { rut: rut.rut, razonSocial: rut.razon_social } : null,
+      email: (rut && rut.email) || client.email || null,
+      street: rut ? rut.direccion : (client.address?.street || null),
       distanceRange: client.address?.distanceRange || null,
       transferResponsible: client.transferResponsible || null,
       // El plan del mes (versionado), no el de hoy.
