@@ -41,7 +41,7 @@ import {
   cancelPromo,
   setPromoReason
 } from '../../services/api'
-import { dayStyle, dayTooltip, outcomePreview } from '../../services/attendance/absenceModel'
+import { JUSTIFIED_ABSENCE_REASONS, dayStyle, dayTooltip, outcomePreview } from '../../services/attendance/absenceModel'
 import { shouldPromptCorrection, monthsInRange } from '../../services/invoices/billingCorrection'
 import { discountRunAround } from '../../services/invoices/discountRange'
 import { useAuth, roleHasAccess } from '../../context/AuthContext'
@@ -1838,7 +1838,6 @@ function InvoiceModal({ isOpen, onClose, onConfirm }) {
 // registerAbsenceRange con isJustified=true. Injustificada: se cobra igual → registerAbsence con
 // isJustified=false. El motivo se guarda en attendance_records.notes. Motivos discretos + "Otro"
 // (texto libre).
-const JUSTIFIED_ABSENCE_REASONS = ['Vacaciones', 'Enfermo/a', 'Invierno', 'Cita médica']
 
 function AbsenceModal({ isOpen, onClose, date, isPaid, onConfirm }) {
   const [selected, setSelected] = useState(null) // null | 'justified' | 'unjustified'

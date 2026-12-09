@@ -121,7 +121,14 @@ e independientes de la v2.
       lo que cambió no se reintenta, solo la lista scrollea, textos del aviso de trabadas, biller no da por emitida una
       factura que no pudo guardar).
 - [x] Fase 5 — Promociones y otros descuentos (datos e6ccd6a, UI c31fda7; sin Motivo ni Reactivar)
-- [ ] Fase 6 — Asistencia (sigue en diseño: conserva el placeholder)
+- [x] Fase 6 — Asistencia (rama `feat/dv2-attendance`, 2026-12-09). Port de la maqueta del 30-10 con textos literales.
+      Decisiones del usuario: "faltas sin aviso" = no justificadas (con aviso = justificadas); motivos reales (los
+      rápidos del modal tal cual, "Otro motivo" con su texto, "Motivo no cargado"); unidad turno (día completo = 2,
+      derivado del horario del plan). Lo contratado sigue a calculate_month_billing (plan vigente al 1, ingreso, baja,
+      períodos) y suma los días de prueba previos al ingreso (quien prueba viene). Licencia = suspensión pactada, fuera
+      de la tasa. Motivación: último informe de seguimiento con nivel, 4.º balde "Sin dato". Prueba por cohorte de inicio.
+      Control sep-26 contra la base: faltas 2 injustificadas / 44 justificadas, 12 licencias, 15 recuperos (iguales);
+      días planificados 504 contra 499 de facturación = los días de prueba antes del ingreso.
 - [x] Fase 7 — Comercial (688fe3a; sin el punto accionable B9)
 - [x] Fase 8 — Finanzas: serie v2 + gráfico principal (753a33e)
 - [x] Fase 9 — Finanzas: tarjetas (d0f6682; transporte con el costo plano de choferes por tramo, B12 omitido)

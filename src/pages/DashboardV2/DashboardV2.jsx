@@ -1,17 +1,16 @@
 import { useState, useMemo } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import MonthNavigator from '../../components/ui/MonthNavigator'
-import SectionPlaceholder from './SectionPlaceholder'
 import CfpSection from './sections/cfp/CfpSection'
 import CommercialSection from './sections/commercial/CommercialSection'
 import FinanceSection from './sections/finance/FinanceSection'
+import AttendanceSection from './sections/attendance/AttendanceSection'
 import { MonthDataProvider } from './useMonthData'
 import { PLATFORM_START, monthStartOf } from './monthWindow'
 import { useToday } from './useToday'
 
 // Pestañas del dashboard v2, en el orden de la maqueta. Cada una pide su feature y
-// abre la primera disponible. `upcoming` describe la sección mientras no está portada;
-// cuando una fase la porta, se le agrega `Component` y el placeholder deja de verse.
+// abre la primera disponible.
 const SECTIONS = [
   {
     id: 'cfp',
@@ -35,12 +34,7 @@ const SECTIONS = [
     id: 'attendance',
     label: 'Asistencia',
     feature: 'statistics',
-    upcoming: [
-      { title: 'Asistencia del mes', hint: 'Tasa real, faltas, recuperos y licencias.' },
-      { title: 'Por segmento y tendencia', hint: 'Tasa por plan, horario y tier, mes a mes.' },
-      { title: 'Real contra contratada', hint: 'La semana promedio, día por día.' },
-      { title: 'Motivación y período de prueba', hint: 'Seguimiento de motivación y conversión de pruebas.' }
-    ]
+    Component: AttendanceSection
   }
 ]
 
@@ -88,10 +82,8 @@ export default function DashboardV2() {
       <MonthDataProvider>
         {!active ? (
           <p className="text-sm text-gray-500">Tu rol no tiene acceso a ninguna sección del dashboard v2.</p>
-        ) : active.Component ? (
-          <active.Component selected={selected} onSelectMonth={setSelected} />
         ) : (
-          <SectionPlaceholder cards={active.upcoming} />
+          <active.Component selected={selected} onSelectMonth={setSelected} />
         )}
       </MonthDataProvider>
     </div>

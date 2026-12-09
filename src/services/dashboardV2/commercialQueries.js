@@ -20,7 +20,7 @@ const CLIENT_FIELDS = 'id, firstName, lastName, avatarUrl, birthDate, cognitiveL
 // para que las páginas no se pisen).
 export const PAGE_SIZE = 1000
 
-async function readAll(query) {
+export async function readAll(query) {
   const out = []
   for (let from = 0; ; from += PAGE_SIZE) {
     const rows = await query().range(from, from + PAGE_SIZE - 1).then(unwrap)

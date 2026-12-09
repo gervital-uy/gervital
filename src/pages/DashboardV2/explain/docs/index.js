@@ -1,4 +1,5 @@
 import { mergeDocs } from './validate'
+import attendance from './attendance'
 import cfp from './cfp'
 import commercial from './commercial'
 import finance from './finance'
@@ -9,4 +10,4 @@ import promotions from './promotions'
 // validate.js). Cada pestaña suma acá su módulo (cfp, finance, commercial,
 // attendance) cuando se porta, con sus muestras en docSamples.js: el test de
 // integridad exige una muestra por explicación.
-export const DOCS = mergeDocs({ cfp, promotions, finance, financeCards, commercial })
+export const DOCS = mergeDocs({ cfp, promotions, finance, financeCards, commercial, attendance })

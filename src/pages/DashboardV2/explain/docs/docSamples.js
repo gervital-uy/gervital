@@ -8,6 +8,7 @@ import {
 import { chartExplainContext } from '../../sections/finance/chartContext'
 import { buildCommercial } from '../../../../services/dashboardV2/commercialView'
 import { benefitHistory, buildBenefits } from '../../../../services/dashboardV2/benefitsView'
+import { buildAttendanceModel } from '../../../../services/dashboardV2/attendanceView'
 
 // Contextos de muestra para el test de integridad de las explicaciones (solo lo
 // importa docs.test.js). Uno por explicación registrada en index.js:
@@ -271,6 +272,70 @@ const BENEFITS_HISTORY = [benefitsCtx(5, 9), benefitsCtx(7, 7)]
 const BENEFITS_FULL = [benefitsCtx(), ...BENEFITS_HISTORY]
 const benefitsSample = partial => ({ full: BENEFITS_FULL, partial: { benefits: partial } })
 
+// Asistencia de septiembre a noviembre 2026 (hoy, 6 de noviembre):
+//   a 2× tarde con transporte: en octubre una falta justificada (Enfermo/a), una sin
+//     justificar y sin nota, y un recupero; motivación alta que baja a media
+//   b día completo 5×: una licencia y una falta de dos turnos en octubre, y se va el 15
+//   c alta de septiembre, 1× viernes: una falta con texto libre en octubre
+//   d prueba que empieza antes de su ingreso y se queda
+//   t prueba que no se queda (se va el 20 de octubre por deterioro de salud)
+//   g sin cargo, viene los miércoles
+const absent = (clientId, date, isJustified, notes = null, isChargeable = true) => ({ clientId, date, status: 'absent', isJustified, isChargeable, notes })
+const attendanceModel = buildAttendanceModel({
+  clients: [
+    person('a'),
+    person('b', { cognitiveLevel: 'D', deactivationDate: '2026-10-15' }),
+    person('c', { startDate: '2026-09-10', cognitiveLevel: 'A' }),
+    person('d', { startDate: '2026-10-05', trialStartedAt: '2026-09-28', trialConvertedAt: '2026-10-04', cognitiveLevel: 'C' }),
+    person('t', { clientType: 'trial', startDate: '2026-10-01', trialStartedAt: '2026-10-01', deactivationDate: '2026-10-20', deactivationReason: 'health_decline' }),
+    person('g', { clientType: 'charity', startDate: '2026-07-01' })
+  ],
+  periods: [
+    { clientId: 'b', fromDate: '2026-10-15', toDate: null, reason: 'health_decline' },
+    { clientId: 't', fromDate: '2026-10-20', toDate: null, reason: 'health_decline' }
+  ],
+  plans: [
+    planOf('a', { hasTransport: true }),
+    planOf('b', { frequency: 5, schedule: 'full_day', assignedDays: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'] }),
+    planOf('c', { effectiveFrom: '2026-09-01', frequency: 1, assignedDays: ['friday'] }),
+    planOf('d', { effectiveFrom: '2026-09-28', assignedDays: ['monday', 'wednesday'] }),
+    planOf('t', { effectiveFrom: '2026-10-01', assignedDays: ['tuesday', 'thursday'] }),
+    planOf('g', { assignedDays: ['wednesday'] })
+  ],
+  records: [
+    absent('a', '2026-10-06', true, 'Enfermo/a'),
+    absent('a', '2026-10-08', false),
+    { clientId: 'a', date: '2026-10-09', status: 'recovery', isJustified: null, isChargeable: true, notes: null },
+    absent('b', '2026-10-01', true, 'Vacaciones', false),
+    absent('b', '2026-10-02', true, 'cita médica'),
+    absent('c', '2026-10-16', true, 'se quedó en casa')
+  ],
+  reports: [
+    { clientId: 'a', reportDate: '2026-08-01', motivation: 'alta' },
+    { clientId: 'a', reportDate: '2026-10-10', motivation: 'media' },
+    { clientId: 'b', reportDate: '2026-09-01', motivation: 'baja' },
+    { clientId: 'c', reportDate: '2026-09-15', motivation: 'media' }
+  ],
+  reasons: [{ key: 'health_decline', label: 'Deterioro de salud', color: '#dc2626', sortOrder: 3 }]
+}, { today: '2026-11-06' })
+
+// El contexto que arma AttendanceSection para un mes, con el corte elegido.
+const attendanceCtx = (month, dimension = 'frequency') => {
+  const m = attendanceModel.month(attendanceModel.indexOf(2026, month))
+  return {
+    month: m,
+    segments: { dimension, rows: m.segments[dimension] },
+    adherence: m.adherence,
+    motivation: m.motivation,
+    trial: m.trial,
+    monthLabel: `${['junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre'][month - 5]} 2026`
+  }
+}
+// Octubre (faltas, licencia, recupero y una baja), junio (el primer mes, sin base ni
+// motivación) y noviembre en curso.
+const ATTENDANCE_FULL = [attendanceCtx(9), attendanceCtx(5, 'cognitiveLevel'), attendanceCtx(10, 'schedule')]
+const attendanceSample = partial => ({ full: ATTENDANCE_FULL, partial: { monthLabel: 'octubre 2026', ...partial } })
+
 export const DOC_SAMPLES = {
   cfp: {
     full: [{ ...base, domain: 'collection' }, { ...base, domain: 'invoicing' }],
@@ -327,5 +392,15 @@ export const DOC_SAMPLES = {
   revenueMix: commercialSample({ mix: { dimension: 'schedule', rows: [] } }),
   clientFlow: commercialSample({ month: { counts: { altas: 1 } } }),
   exitsByReason: commercialSample({ exits: { requested: 12 } }),
-  cohorts: commercialSample({ cohorts: { mode: 'month' } })
+  cohorts: commercialSample({ cohorts: { mode: 'month' } }),
+  attendanceRate: attendanceSample({ month: { contracted: 10 } }),
+  absences: attendanceSample({ month: { absences: 2 } }),
+  unnotified: attendanceSample({ month: { absences: 2, justified: 1 } }),
+  recovery: attendanceSample({ month: { recoveries: 1 } }),
+  attendanceByDay: attendanceSample({ month: { contracted: 10, absences: 1 } }),
+  motivation: attendanceSample({ motivation: { byLevel: { alta: 1 } } }),
+  attendanceBySegment: attendanceSample({ segments: { dimension: 'frequency', rows: [] } }),
+  attendanceTrend: attendanceSample({ month: { trend: [] } }),
+  adherence: attendanceSample({ adherence: { alerts: [] } }),
+  trial: attendanceSample({ trial: { months: 5 } })
 }

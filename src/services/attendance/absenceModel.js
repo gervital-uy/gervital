@@ -8,6 +8,11 @@
  * cobrable. Espejo exacto de la RPC register_absence.
  */
 
+// Los motivos rápidos del modal de falta justificada (más "Otro", con texto libre).
+// El motivo elegido se guarda tal cual en attendance_records.notes: el dashboard v2
+// los reconoce por este texto.
+export const JUSTIFIED_ABSENCE_REASONS = ['Vacaciones', 'Enfermo/a', 'Invierno', 'Cita médica']
+
 /**
  * @param {{ isJustified: boolean, isChargeable: boolean }} p
  * @returns {{ status: 'absent', isJustified: boolean, isChargeable: boolean, generatesCredit: boolean }}

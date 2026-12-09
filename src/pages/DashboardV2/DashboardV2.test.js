@@ -19,6 +19,9 @@ jest.mock('../../services/settings/appSettingsService', () => ({ getSetting: jes
 // Comercial se carga de una sola vez; acá alcanza con que nunca termine.
 jest.mock('../../services/dashboardV2/commercialQueries', () => ({ loadCommercial: jest.fn(), saveShiftCapacity: jest.fn() }))
 const { loadCommercial } = jest.requireMock('../../services/dashboardV2/commercialQueries')
+// Asistencia también se carga de una sola vez.
+jest.mock('../../services/dashboardV2/attendanceQueries', () => ({ loadAttendance: jest.fn() }))
+const { loadAttendance } = jest.requireMock('../../services/dashboardV2/attendanceQueries')
 
 let mockRole = 'superadmin'
 jest.mock('../../context/AuthContext', () => {
@@ -64,6 +67,17 @@ describe('DashboardV2 — shell', () => {
     expect(screen.getByText('Cargando la cartera…')).toBeInTheDocument()
     expect(screen.queryByText(/próximamente/i)).not.toBeInTheDocument()
     await waitFor(() => expect(loadCommercial).toHaveBeenCalledTimes(1))
+  })
+
+  test('Asistencia ya no es un placeholder: abre la sección real', async () => {
+    loadPadron.mockImplementation(() => new Promise(() => {}))
+    loadAttendance.mockImplementation(() => new Promise(() => {}))
+    mockRole = 'superadmin'
+    render(<DashboardV2 />)
+    fireEvent.click(screen.getByRole('button', { name: 'Asistencia' }))
+    expect(screen.getByText('Cargando la asistencia…')).toBeInTheDocument()
+    expect(screen.queryByText(/próximamente/i)).not.toBeInTheDocument()
+    await waitFor(() => expect(loadAttendance).toHaveBeenCalledTimes(1))
   })
 
   test('cada pestaña respeta su feature: admin ve solo Gestión CFP y Asistencia', async () => {
