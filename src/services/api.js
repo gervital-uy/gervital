@@ -205,7 +205,10 @@ export {
 
 export {
   PERIODICITY_OPTIONS,
+  MAX_PERIOD_MONTHS,
   periodicityLabel,
+  isPresetPeriod,
+  isValidPeriod,
   monthlyAmount,
   hitsMonth,
   fixedCashForMonth,

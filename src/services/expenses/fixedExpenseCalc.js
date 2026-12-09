@@ -7,12 +7,24 @@ export const PERIODICITY_OPTIONS = [
   { months: 3, label: 'Trimestral' },
   { months: 4, label: 'Cuatrimestral' },
   { months: 6, label: 'Semestral' },
-  { months: 12, label: 'Anual' }
+  { months: 12, label: 'Anual' },
+  { months: 24, label: 'Bienal' }
 ]
+
+// Upper bound of a custom periodicity. Mirrors the CHECK on fixed_expenses.period_months (mig 100).
+export const MAX_PERIOD_MONTHS = 60
 
 export function periodicityLabel(months) {
   const opt = PERIODICITY_OPTIONS.find(o => o.months === months)
   return opt ? opt.label : `Cada ${months} meses`
+}
+
+export function isPresetPeriod(months) {
+  return PERIODICITY_OPTIONS.some(o => o.months === months)
+}
+
+export function isValidPeriod(months) {
+  return Number.isInteger(months) && months >= 1 && months <= MAX_PERIOD_MONTHS
 }
 
 // Monthlyized amount of a single template (per-payment amount / periodicity).

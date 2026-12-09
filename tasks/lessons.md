@@ -148,3 +148,16 @@ desde worktrees de ramas anteriores al fix.
   el `cwd` de cada dev server (`lsof -a -p <pid> -d cwd`).
 - Al mergear una rama, el preview que se levantó desde su worktree se reinicia desde master
   o se apaga.
+
+## El checkout principal es compartido: nunca `git switch` ahí sin mirar
+Para la periodicidad libre de gastos fijos hice `git switch -c` en el checkout principal.
+Otra sesión estaba trabajando ahí mismo (dashboard v2 asistencia, en `feat/dv2-attendance`,
+con cambios sin commitear): el switch le movió la rama y su próximo commit habría caído en
+la mía. Al deshacerlo, un `$VAR` con varios paths en zsh (que no separa palabras) dejó un
+patch vacío y el `git checkout --` borró mis cambios: los tuve que rehacer.
+- Regla: antes de crear una rama, `git status` + `git worktree list` + `git reflog -3`. Si
+  hay cambios que no son míos o un checkout reciente que no hice, trabajar en un worktree
+  nuevo (`.claude/worktrees/<nombre>`) y no tocar el principal.
+- Regla: en zsh, nunca pasar una lista de paths en un `$VAR`; escribirlos explícitos (o
+  usar un array). Y antes de un `checkout --` que descarta cambios, comprobar que el
+  respaldo no está vacío (`wc -l` del patch).

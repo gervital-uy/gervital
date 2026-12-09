@@ -45,7 +45,10 @@ import {
   updateCategory,
   deleteCategory,
   PERIODICITY_OPTIONS,
+  MAX_PERIOD_MONTHS,
   periodicityLabel,
+  isPresetPeriod,
+  isValidPeriod,
   monthlyAmount,
   hitsMonth,
   nextPayment,
@@ -1211,7 +1214,7 @@ function FixedExpenseModal({ isOpen, onClose, fixed, categories, suppliers, onSa
   const now = new Date()
   const empty = {
     description: '', categoryId: '', supplierId: '', amount: '',
-    periodMonths: 1, startYear: now.getFullYear(), startMonth: now.getMonth(),
+    periodMonths: 1, customPeriod: false, startYear: now.getFullYear(), startMonth: now.getMonth(),
     hasEnd: false, endYear: now.getFullYear(), endMonth: now.getMonth(), notes: '',
     ...vatFormFields(null)
   }
@@ -1226,6 +1229,7 @@ function FixedExpenseModal({ isOpen, onClose, fixed, categories, suppliers, onSa
         supplierId: fixed.supplierId || '',
         amount: String(fixed.amount ?? ''),
         periodMonths: fixed.periodMonths || 1,
+        customPeriod: !isPresetPeriod(fixed.periodMonths || 1),
         startYear: fixed.startYear,
         startMonth: fixed.startMonth,
         hasEnd: fixed.endYear != null && fixed.endMonth != null,
@@ -1242,9 +1246,15 @@ function FixedExpenseModal({ isOpen, onClose, fixed, categories, suppliers, onSa
 
   const onSupplierChange = (supplierId) => applySupplierAutofill(setForm, suppliers, supplierId)
 
+  // 'custom' keeps the current months as a starting point for the free input.
+  const onPeriodChange = (value) => setForm(f => value === 'custom'
+    ? { ...f, customPeriod: true }
+    : { ...f, customPeriod: false, periodMonths: Number(value) })
+
   const submit = async (e) => {
     e.preventDefault()
     if (vatError(form.amount, form.vatType, form.customVat)) return
+    if (!isValidPeriod(Number(form.periodMonths))) return
     setLoading(true)
     const payload = {
       description: form.description,
@@ -1281,9 +1291,17 @@ function FixedExpenseModal({ isOpen, onClose, fixed, categories, suppliers, onSa
           <Input label="Monto por pago (con IVA)" type="number" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} required />
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Periodicidad</label>
-            <select value={form.periodMonths} onChange={(e) => setForm({ ...form, periodMonths: Number(e.target.value) })} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500">
+            <select value={form.customPeriod ? 'custom' : form.periodMonths} onChange={(e) => onPeriodChange(e.target.value)} className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500">
               {PERIODICITY_OPTIONS.map(o => <option key={o.months} value={o.months}>{o.label}</option>)}
+              <option value="custom">Personalizado</option>
             </select>
+            {form.customPeriod && (
+              <div className="mt-2 flex items-center gap-2 text-sm text-gray-600">
+                <span>Cada</span>
+                <input type="number" min={1} max={MAX_PERIOD_MONTHS} step={1} required value={form.periodMonths} onChange={(e) => setForm({ ...form, periodMonths: e.target.value })} className="w-20 px-3 py-2 border border-gray-300 rounded-lg text-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-500" />
+                <span>meses</span>
+              </div>
+            )}
           </div>
         </div>
         <VatField amount={form.amount} vatType={form.vatType} customVat={form.customVat} onChange={(patch) => setForm(f => ({ ...f, ...patch }))} />
